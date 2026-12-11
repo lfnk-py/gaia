@@ -1,0 +1,33 @@
+{
+  "spec": "Datensatzbeschreibung § 21 KHEntgG, Fortschreibung vom 27.11.2026 (gilt ab Datenjahr 2026), Datei Fall",
+  "csv": {"delimiter": ";", "encoding": "utf-8"},
+  "fall_columns": {
+    "ik": "IK",
+    "site_id": "Entlassender-Standort",
+    "billing_area": "Entgeltbereich",
+    "case_key": "KH-internes-Kennzeichen",
+    "admission_ts": "Aufnahmedatum",
+    "admission_reason": "Aufnahmeanlass",
+    "discharge_ts": "Entlassungsdatum",
+    "discharge_reason": "Entlassungsgrund",
+    "ventilation_hours": "Beatmungsstunden",
+    "icu_days": "Verweildauer-Intensiv",
+    "service_group": "Leistungsgruppe"
+  },
+  "required_fall_fields": ["site_id", "billing_area", "case_key", "admission_ts", "discharge_ts", "service_group"],
+  "grouping_columns": {
+    "ik": "IK",
+    "case_key": "KH-internes-Kennzeichen",
+    "drg_code": "DRG"
+  },
+  "care_setting_by_billing_area": {
+    "DRG": "INPATIENT",
+    "HYB": "HYBRID_DRG",
+    "BWD": "EXCLUDED",
+    "BWH": "EXCLUDED",
+    "BGD": "EXCLUDED",
+    "BGH": "EXCLUDED"
+  },
+  "transfer_in_admission_reasons": ["V"],
+  "transfer_out_discharge_reason_prefixes": ["06"]
+}

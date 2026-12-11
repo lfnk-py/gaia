@@ -1,0 +1,4793 @@
+{
+ "source_url": "https://www.gesetze-im-internet.de/sgb_5/anlage_1.html",
+ "retrieved": "2026-12-11",
+ "fundstelle": "BGBl. 2026 I Nr. 228, S. 47 - 94",
+ "parser_version": "2",
+ "warnings": [],
+ "service_groups": [
+  {
+   "service_group_code": "LG001",
+   "number": 1,
+   "name": "Allgemeine Innere Medizin",
+   "name_in_anlage": "Allgemeine Innere Medizin",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie"
+    },
+    "equipment_text": "Konventionelles Röntgengerät zur Aufnahme von Radiographien insbesondere des Skeletts, Thorax und Abdomens (Röntgen) jederzeit, Sonographiegerät, Computertomo- graphie (CT) jederzeit mindestens in Kooperation, Gastroduodenoskopie und Koloskopie jederzeit",
+    "qualification_text": "Facharzt (FA) aus dem Gebiet Innere Medizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG039",
+        "LG042"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie Mindestens eine der folgenden LG: LG Allgemeine Frauenheilkunde oder LG Geburten"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Magnetresonanz- tomographie (MRT)",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG002",
+   "number": 2,
+   "name": "Komplexe Endokrinologie und Diabetologie",
+   "name_in_anlage": "Komplexe Endo- krinologie und Diabetologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA aus dem Gebiet Innere Medizin FA Innere Medizin und Endokrinologie und Diabetologie oder FA Innere Medizin mit Zusatzweiterbildung (ZW) Diabetologie Alternative: FA Kinder- und Jugendmedizin FA Kinder- und Jugendmedizin mit ZW Kinder- und Jugend-Endo- krinologie und Diabetologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Endokrinologie und Diabetologie oder FA Innere Medizin mit ZW Diabetologie, dritter FA kann aus dem Gebiet der Inneren Medizin sein Alternative: Drei FA mindestens Rufbereitschaft, jederzeit; davon mindestens zwei FA Kinder- und Jugendmedizin mit ZW Kinder- und Jugend-Endokrinologie und -Diabetologie, dritter FA kann FA Kinder- und Jugendmedizin sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG004",
+   "number": 4,
+   "name": "Komplexe Gastroenterologie",
+   "name_in_anlage": "Komplexe Gastroenterologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Palliativmedizin"
+    },
+    "equipment_text": "Endoskopie (Gastroskopie, Koloskopie), Sonographie, Endosonographie, CT jederzeit",
+    "qualification_text": "FA Innere Medizin und Gastroenterologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Gastroenterologie, dritter FA kann FA aus dem Gebiet Innere Medizin sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG005",
+   "number": 5,
+   "name": "Komplexe Nephrologie",
+   "name_in_anlage": "Komplexe Nephrologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Doppler- oder Duplex-Sonographie",
+    "qualification_text": "FA Innere Medizin und Nephrologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Nephrologie, dritter FA kann FA aus dem Gebiet Innere Medizin sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG006",
+   "number": 6,
+   "name": "Komplexe Pneumologie",
+   "name_in_anlage": "Komplexe Pneumologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Palliativmedizin"
+    },
+    "equipment_text": "Röntgen, CT, Bronchoskopie jederzeit, Spirometrie, Bodyplethysmographie",
+    "qualification_text": "FA Innere Medizin und Pneumologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Pneumologie, dritter FA kann FA aus dem Gebiet Innere Medizin sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG007",
+   "number": 7,
+   "name": "Komplexe Rheumatologie",
+   "name_in_anlage": "Komplexe Rheumatologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001",
+        "LG014"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin oder LG Allgemeine Chirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Sonographiegerät, Osteodensitometrie",
+    "qualification_text": "FA Innere Medizin und Rheumatologie FA Orthopädie und Unfallchirurgie mit ZW Orthopädische Rheumatologie FA für Orthopädie und Unfallchirurgie FA aus dem Gebiet der Inneren Medizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Rheumatologie oder FA Orthopädie und Unfallchirurgie mit ZW Orthopädische Rheumatologie, der dritte FA kann FA aus dem Gebiet der Inneren Medizin oder FA für Orthopädie und Unfallchirurgie sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG008",
+   "number": 8,
+   "name": "Stammzelltransplantation",
+   "name_in_anlage": "Stammzelltransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG035"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Augenheilkunde LG HNO LG Komplexe Gastroenterologie LG Palliativmedizin"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit, Zentrales Monitoring von EKG, Blutdruck und Sauerstoffsättigung auf der Station, Nichtinvasive Beatmung einschließlich High-Flow-Nasenkanüle (HFNC) Sofern allogene Stammzelltransplantationen durchgeführt werden: Einzelzimmer mit eigener Schleuse und kontinuierlichem Überdruck und gefilterter Luftzufuhr",
+    "qualification_text": "FA Innere Medizin und Hämatologie und Onkologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG036"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG048"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG005"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG006"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin LG Haut- und Geschlechtskrankheiten LG Kinder-Hämatologie und -Onkologie - Stammzelltransplantation LG Komplexe Nephrologie LG Komplexe Pneumologie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Transfusionsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG009",
+   "number": 9,
+   "name": "Leukämie und Lymphome",
+   "name_in_anlage": "Leukämie und Lymphome",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG008"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Palliativmedizin LG Stammzelltransplantation"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit",
+    "qualification_text": "FA aus dem Gebiet Innere Medizin FA Innere Medizin und Hämatologie und Onkologie",
+    "specialists_text": "Drei FA aus dem Gebiet Innere Medizin, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Innere Medizin und Hämatologie und Onkologie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG049"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG008"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Kinder-Hämatologie und -Onkologie - Leukämie und Lymphome LG Komplexe Gastroenterologie LG Stammzelltransplantation"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Kinder- und Jugendmedizin mit Schwerpunkt (SP) Kinder- und Jugend-Hämatologie und -Onkologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG010",
+   "number": 10,
+   "name": "EPU/Ablation",
+   "name_in_anlage": "EPU/ Ablation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG011"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG012"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Interventionelle Kardiologie LG Kardiale Devices Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "equipment_text": "CT jederzeit, 12-Kanal-EKG- Gerät, Echokardiographie, Transösophageale Echokardiographie (TEE)",
+    "qualification_text": "FA Innere Medizin und Kardiologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG012"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG020"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": true,
+     "text": "LG Kardiale Devices Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/ interventionell oder LG Komplexe periphere arterielle Gefäße Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Kardio-MRT",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG011",
+   "number": 11,
+   "name": "Interventionelle Kardiologie",
+   "name_in_anlage": "Interventionelle Kardiologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG012"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Kardiale Devices Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "equipment_text": "Katheterlabor, Röntgen, CT jederzeit, 12-Kanal-EKG- Gerät, Echokardiographie, TEE",
+    "qualification_text": "FA Innere Medizin und Kardiologie",
+    "specialists_text": "Fünf FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 5,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG012",
+   "number": 12,
+   "name": "Kardiale Devices",
+   "name_in_anlage": "Kardiale Devices",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG010"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG011"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG EPU/Ablation LG Interventionelle Kardiologie Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "equipment_text": "CT jederzeit, 12-Kanal-EKG- Gerät, Echokardiographie, TEE",
+    "qualification_text": "FA Innere Medizin und Kardiologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG010"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG020"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": true,
+     "text": "LG EPU/Ablation Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/ interventionell oder LG Komplexe periphere arterielle Gefäße Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Kardio-MRT",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG013",
+   "number": 13,
+   "name": "Minimalinvasive Herzklappenintervention",
+   "name_in_anlage": "Minimalinvasive Herzklappenintervention",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG011"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex LG Interventionelle Kardiologie Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG010"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG EPU/Ablation"
+    },
+    "equipment_text": "Katheterlabor und herzchirurgischer Operationssaal (OP) oder Hybrid-OP",
+    "qualification_text": "FA Herzchirurgie FA Innere Medizin und Kardiologie",
+    "specialists_text": "Drei FA Herzchirurgie sowie drei FA für Innere Medizin und Kardiologie, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 6,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG014",
+   "number": 14,
+   "name": "Allgemeine Chirurgie",
+   "name_in_anlage": "Allgemeine Chirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin"
+    },
+    "equipment_text": "Röntgen, Sonographiegerät, CT jederzeit mindestens in Kooperation, mindestens zwei Operationssäle",
+    "qualification_text": "FA Allgemeinchirurgie FA Orthopädie und Unfallchirurgie FA Viszeralchirurgie",
+    "specialists_text": "Drei FA für Allgemeinchirurgie, mindestens Rufbereitschaft: jederzeit Jeweils ein FA für Allgemeinchirurgie kann durch einen FA für Orthopädie und Unfallchirurgie und einen FA für Viszeralchirurgie ersetzt werden",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG015",
+   "number": 15,
+   "name": "Kinder- und Jugendchirurgie",
+   "name_in_anlage": "Kinder- und Jugendchirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit mindestens in Kooperation, Sonographie",
+    "qualification_text": "FA Kinder- und Jugendchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG017",
+   "number": 17,
+   "name": "Plastische und Rekonstruktive Chirurgie",
+   "name_in_anlage": "Plastische und Rekonstruktive Chirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Plastische, Rekonstruktive und Ästhetische Chirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Plastische, Rekonstruktive und Ästhetische Chirurgie, dritter FA kann FA aus dem Gebiet Chirurgie sein",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG018",
+   "number": 18,
+   "name": "Bauchaortenaneurysma",
+   "name_in_anlage": "Bauchaortenaneurysma",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin, Qualitätsanforderung Komplex LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Gefäßchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": "Erfüllung der Anforderungen gemäß den §§ 4 und 5 der Bekanntmachung eines Beschlusses des G-BA über eine Qualitätssicherungs-Richtlinie zum Bauchaortenaneurysma vom 13. März 2008 (BAnz Nr. 71, S. 1706), die zuletzt durch den Beschluss vom 19. Dezember 2024 (BAnz AT 25.02.2025 B4) geändert worden ist"
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Innere Medizin und Angiologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG019",
+   "number": 19,
+   "name": "Carotis operativ/interventionell",
+   "name_in_anlage": "Carotis operativ/ interventionell",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG010",
+        "LG011",
+        "LG012",
+        "LG013"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053",
+        "LG054",
+        "LG055"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Neurochirurgie Mindestens eine der folgenden LG: LG EPU/Ablation oder LG Interventionelle Kardiologie oder LG Kardiale Devices oder LG Minimalinvasive Herzklappenintervention Mindestens eine der folgenden LG: LG Allgemeine Neurologie oder LG Stroke Unit oder LG Neuro-Frühreha (NNF, Phase B)"
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich, CT jederzeit, MRT, Digitale Subtraktionsangiographie (DSA), Periphere Dopplersonographie, Duplexsonographie, Funktionelle Gefäßdiagnostik",
+    "qualification_text": "FA Gefäßchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG020",
+   "number": 20,
+   "name": "Komplexe periphere arterielle Gefäße",
+   "name_in_anlage": "Komplexe periphere arterielle Gefäße",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG005"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG010",
+        "LG011",
+        "LG012",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Nephrologie Mindestens eine der folgenden LG: LG EPU/Ablation oder LG Interventionelle Kardiologie oder LG Kardiale Devices oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich, CT jederzeit, MRT, DSA, Periphere Dopplersonographie, Duplexsonographie, Funktionelle Gefäßdiagnostik",
+    "qualification_text": "FA Gefäßchirurgie FA Allgemeinchirurgie FA Herzchirurgie FA Thoraxchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA Gefäßchirurgie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG021",
+   "number": 21,
+   "name": "Herzchirurgie",
+   "name_in_anlage": "Herzchirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG011"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex LG Interventionelle Kardiologie"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie"
+    },
+    "equipment_text": "Katheterlabor, Echokardiographie, EKG, Doppler- oder Duplex-Sonographie, DSA, Röntgen, CT jederzeit, Teleradiologischer Befund möglich, Herz-Lungen- Maschine",
+    "qualification_text": "FA Herzchirurgie",
+    "specialists_text": "Fünf FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 5,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG059"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": true,
+     "text": "LG Herztransplantation Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/ interventionell oder LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Hybrid-OP Extrakorporale Membranoxygenierung (ECMO)",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG022",
+   "number": 22,
+   "name": "Herzchirurgie – Kinder und Jugendliche",
+   "name_in_anlage": "Herzchirurgie - Kinder und Jugendliche",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": "Erfüllung der Anforderungen gemäß den §§ 4 und 5 und der Vorgaben gemäß § 6 der Bekanntmachung eines Beschlusses des G-BA über eine Richtlinie über Maßnahmen zur Qualitätssicherung der herzchirurgischen Versorgung bei Kindern und Jugendlichen gemäß § 136 Absatz 1 Nummer 2 SGB V vom 18. Februar 2010 (BAnz Nr. 89a - Beilage vom 18.06.2010), der durch Beschluss vom 4. Dezember 2024 (BAnz AT 21.01.2025 B4) geändert wurde"
+   },
+   "min_specialists": null,
+   "specialists_at_all_times": false,
+   "delegated_to_gba_directive": true
+  },
+  {
+   "service_group_code": "LG023",
+   "number": 23,
+   "name": "Endoprothetik Hüfte",
+   "name_in_anlage": "Endo- prothetik Hüfte",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG024"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG025"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Endoprothetik Knie LG Geriatrie LG Revision Hüftendoprothese"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT jederzeit, MRT",
+    "qualification_text": "ZW Spezielle Orthopädische Chirurgie ZW Spezielle Unfallchirurgie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG024",
+   "number": 24,
+   "name": "Endoprothetik Knie",
+   "name_in_anlage": "Endo- prothetik Knie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG023"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG026"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Endoprothetik Hüfte LG Geriatrie LG Revision Knieendoprothese"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT jederzeit, MRT",
+    "qualification_text": "ZW Spezielle Orthopädische Chirurgie ZW Spezielle Unfallchirurgie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG025",
+   "number": 25,
+   "name": "Revision Hüftendoprothese",
+   "name_in_anlage": "Revision Hüftendoprothese",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG023"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Endoprothetik Hüfte LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie ZW Spezielle Orthopädische Chirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Spezielle Orthopädische Chirurgie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT jederzeit, MRT",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG026",
+   "number": 26,
+   "name": "Revision Knieendoprothese",
+   "name_in_anlage": "Revision Knieendoprothese",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG024"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Endoprothetik Knie LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie ZW Spezielle Orthopädische Chirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Spezielle Orthopädische Chirurgie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT jederzeit, MRT",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG027",
+   "number": 27,
+   "name": "Spezielle Traumatologie",
+   "name_in_anlage": "Spezielle Traumatologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Intensivmedizin LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG020"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Neurochirurgie LG Komplexe periphere arterielle Gefäße LG Allgemeine Kinder- und Jugendmedizin"
+    },
+    "equipment_text": "CT jederzeit, Röntgen jederzeit, Sonographie, mindestens zwei Operationssäle, Intensivstation mit mindestens sechs Betten, MRT jederzeit, Schockraum, Angiographiearbeitsplatz, Teleradiologische Anbindung zum Standort mit LG Neurochirurgie, falls diese in Kooperation erbracht wird, Hubschrauberlandeplatz oder Public-Interest-Site-(PIS-)Landestelle",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie FA Orthopädie und Unfallchirurgie mit ZW Spezielle Unfallchirurgie",
+    "specialists_text": "Fünf FA, mindestens Rufbereitschaft: jederzeit; davon mindestens drei FA mit ZW Spezielle Unfallchirurgie",
+    "other_text": "Erfüllung der Voraussetzungen der erweiterten Notfallversorgung gemäß den §§ 13 bis 17 der Bekanntmachung eines Beschlusses des G-BA über Regelungen zu einem gestuften System von Notfallstrukturen in Krankenhäusern gemäß § 136c Absatz 4 SGB V vom 19. April 2018 (BAnz AT 18.05.2018 B4), der durch Beschluss vom 20. November 2020 (BAnz AT 24.12.2020 B2) geändert worden ist Erfüllung der durch die gesetzliche Unfallversicherungsträger nach § 34 Absatz 1 Satz 2 des Siebten Buches Sozialgesetzbuch (SGB VII) festgelegten Anforderungen an Krankenhäuser zur Beteiligung am Verletzungsartenverfahren (VAV) in der Fassung vom 1. Juli 2025, welche auf Grundlage von § 34 Absatz 2 und 3 SGB VII von der Deutschen Gesetzlichen Unfallversicherung e. V. und der Sozialversicherung für Landwirtschaft, Forsten und Gartenbau festgelegt worden sind. Die Anforderungen sind abrufbar auf der Internetseite der Landesverbände der Deutschen Gesetzlichen Unfallversicherung (www.dguv.de/landesverbaende) unter der Rubrik „Medizinische Rehabilitation“ in der Unterrubrik „Verletzungsartenverfahren“."
+   },
+   "min_specialists": 5,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG028",
+   "number": 28,
+   "name": "Wirbelsäuleneingriffe",
+   "name_in_anlage": "Wirbelsäuleneingriffe",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Orthopädie und Unfallchirurgie FA Neurochirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Neurochirurgie"
+    },
+    "equipment_text": "CT jederzeit, MRT",
+    "qualification_text": "ZW Spezielle Orthopädische Chirurgie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG029",
+   "number": 29,
+   "name": "Thoraxchirurgie",
+   "name_in_anlage": "Thoraxchirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin, Qualitätsanforderung Hochkomplex LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG006"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Pneumologie LG Palliativmedizin"
+    },
+    "equipment_text": "Röntgen jederzeit, CT jederzeit oder MRT jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Thoraxchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit Sofern LG Herzchirurgie am Standort erbracht wird: abweichend mindestens zwei FA Thoraxchirurgie, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG030",
+   "number": 30,
+   "name": "Bariatrische Chirurgie",
+   "name_in_anlage": "Bariatrische Chirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit",
+    "qualification_text": "FA Viszeralchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Mindestens ein OP-Tisch mit einer Tragfähigkeit von mindestens 225 Kilogramm",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG031",
+   "number": 31,
+   "name": "Lebereingriffe",
+   "name_in_anlage": "Lebereingriffe",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie"
+    },
+    "equipment_text": "Röntgen jederzeit, CT jederzeit oder MRT jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Viszeralchirurgie ZW Spezielle Viszeralchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Spezielle Viszeralchirurgie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG060"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG033"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Lebertransplantation LG Palliativmedizin LG Pankreaseingriffe LG Komplexe Gastroenterologie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Interventionelle Endoskopie einschließlich endoskopischer retrograder Cholangiopankreatikographie (ERC/P) jederzeit, interventionelle Radiologie jederzeit, diagnostische Angiographie jederzeit",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG032",
+   "number": 32,
+   "name": "Ösophaguseingriffe",
+   "name_in_anlage": "Ösophaguseingriffe",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, CT jederzeit oder MRT jederzeit, Teleradiologischer Befund möglich, interventionelle Endoskopie jederzeit",
+    "qualification_text": "FA Viszeralchirurgie ZW Spezielle Viszeralchirurgie FA Innere Medizin und Gastroenterologie",
+    "specialists_text": "Fünf FA, mindestens Rufbereitschaft: jederzeit; davon drei FA Viszeralchirurgie und davon mindestens ein FA mit ZW Spezielle Viszeralchirurgie; davon zwei FA Innere Medizin und Gastroenterologie",
+    "other_text": ""
+   },
+   "min_specialists": 5,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie LG Palliativmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG029"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Thoraxchirurgie"
+    },
+    "equipment_text": "Diagnostische Angiographie",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG033",
+   "number": 33,
+   "name": "Pankreaseingriffe",
+   "name_in_anlage": "Pankreaseingriffe",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen jederzeit, CT jederzeit oder MRT jederzeit, Teleradiologischer Befund möglich, Interventionelle Endoskopie einschließlich ERC/P",
+    "qualification_text": "FA Viszeralchirurgie ZW Spezielle Viszeralchirurgie FA Innere Medizin und Gastroenterologie",
+    "specialists_text": "Fünf FA, mindestens Rufbereitschaft: jederzeit; davon drei FA Viszeralchirurgie und davon mindestens ein FA mit ZW Spezielle Viszeralchirurgie; davon zwei FA Innere Medizin und Gastroenterologie",
+    "other_text": ""
+   },
+   "min_specialists": 5,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG002"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG031"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Endokrinologie und Diabetologie LG Lebereingriffe LG Palliativmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Interventionelle Radiologie, Diagnostische Angiographie",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG034",
+   "number": 34,
+   "name": "Tiefe Rektumeingriffe",
+   "name_in_anlage": "Tiefe Rektumeingriffe",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie"
+    },
+    "equipment_text": "Röntgen jederzeit, CT jederzeit oder MRT jederzeit, Teleradiologischer Befund möglich",
+    "qualification_text": "FA Viszeralchirurgie ZW Spezielle Viszeralchirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Spezielle Viszeralchirurgie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Gastroenterologie LG Palliativmedizin LG Urologie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Interventionelle Endoskopie jederzeit",
+    "qualification_text": "ZW Proktologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG035",
+   "number": 35,
+   "name": "Augenheilkunde",
+   "name_in_anlage": "Augenheilkunde",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "equipment_text": "Sonographiegerät, Gonioskopie, Ophtalmoskopie, Fluoreszenzangiographie",
+    "qualification_text": "FA Augenheilkunde",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG037"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053",
+        "LG054",
+        "LG055"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG MKG Mindestens eine der folgenden LG: LG Allgemeine Neurologie oder LG Stroke Unit oder LG Neuro-Frühreha (NNF, Phase B)"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Optische Kohärenztomographie (OCT)",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG036",
+   "number": 36,
+   "name": "Haut- und Geschlechtskrankheiten",
+   "name_in_anlage": "Haut- und Ge- schlechtskrankheiten",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Frauenheilkunde LG Urologie"
+    },
+    "equipment_text": "Lasertherapie, Photo(chemo)therapie",
+    "qualification_text": "FA Haut- und Geschlechtskrankheiten",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Frauenheilkunde LG Neurochirurgie LG Urologie"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG037"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG029"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG HNO LG MKG LG Thoraxchirurgie"
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Innere Medizin und Hämatologie und Onkologie ZW Allergologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG037",
+   "number": 37,
+   "name": "MKG",
+   "name_in_anlage": "MKG",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Allgemeine Chirurgie LG Allgemeine Innere Medizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "B-Bild-Sonograph, CT, Orthopantomogramm (OPG)-Röntgengerät",
+    "qualification_text": "FA Mund-Kiefer- Gesichtschirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG023",
+        "LG024",
+        "LG026"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": true,
+     "text": "LG Neurochirurgie Mindestens eine der folgenden LG: LG Endoprothetik Hüfte oder LG Endoprothetik Knie oder LG Revision Hüftendoprothetik oder LG Revision Knieendoprothese"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG035"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Augenheilkunde LG HNO"
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG038",
+   "number": 38,
+   "name": "Urologie",
+   "name_in_anlage": "Urologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG005"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Nephrologie"
+    },
+    "equipment_text": "Endoskop, Laparoskop, Sonographiegerät (einschließlich Doppler- oder Duplex-Sonographie)",
+    "qualification_text": "FA Urologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG005"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Nephrologie"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Frauenheilkunde"
+    },
+    "equipment_text": "CT, MRT, PET oder PET-CT, Roboter-assistierte Chirurgie",
+    "qualification_text": "FA Urologie mit ZW Andrologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG039",
+   "number": 39,
+   "name": "Allgemeine Frauenheilkunde",
+   "name_in_anlage": "Allgemeine Frauenheilkunde",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Urologie Mindestens eine der folgenden LG: LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe mit SP Gynäkologische Endokrinologie und Reproduktionsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG040",
+   "number": 40,
+   "name": "Ovarial-CA",
+   "name_in_anlage": "Ovarial-CA",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Frauenheilkunde LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Urologie"
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe mit SP Gynäkologische Onkologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit SP Gynäkologische Onkologie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG041"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Palliativmedizin LG Senologie LG Urologie Mindestens eine der folgenden LG: LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe mit SP Gynäkologische Endokrinologie und Reproduktionsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG041",
+   "number": 41,
+   "name": "Senologie",
+   "name_in_anlage": "Senologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Frauenheilkunde LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG042",
+   "number": 42,
+   "name": "Geburten",
+   "name_in_anlage": "Geburten",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG039"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Frauenheilkunde LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin"
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG015"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin LG Kinder- und Jugendchirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Frauenheilkunde und Geburtshilfe mit SP Spezielle Geburtshilfe und Perinatalmedizin",
+    "specialists_text": "FA anwesend: jederzeit",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG043",
+   "number": 43,
+   "name": "Perinataler Schwerpunkt",
+   "name_in_anlage": "Perinataler Schwerpunkt",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": "Erfüllung der Anforderungen der Versorgungsstufe III gemäß Nummer III der Anlage 1 der Bekanntmachung eines Beschlusses des G-BA über Maßnahmen zur Qualitätssicherung der Versorgung von Früh- und Reifgeborenen gemäß § 136 Absatz 1 Nummer 2 SGB V in Verbindung mit § 92 Absatz 1 Satz 2 Nummer 13 SGB V vom 20. September 2005 (BAnz S. 15 684 vom 28.10.2005), der zuletzt durch den Beschluss vom 17. Oktober 2024 (BAnz AT 20.01.2025 B4) geändert wurde"
+   },
+   "min_specialists": null,
+   "specialists_at_all_times": false,
+   "delegated_to_gba_directive": true
+  },
+  {
+   "service_group_code": "LG044",
+   "number": 44,
+   "name": "Perinatalzentrum Level 1",
+   "name_in_anlage": "Perinatalzentrum Level 1",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": "Erfüllung der Anforderungen der Versorgungsstufe I gemäß Nummer I der Anlage 1 der Bekanntmachung eines Beschlusses des G-BA über Maßnahmen zur Qualitätssicherung der Versorgung von Früh- und Reifgeborenen gemäß § 136 Absatz 1 Nummer 2 SGB V in Verbindung mit § 92 Absatz 1 Satz 2 Nummer 13 SGB V vom 20. September 2005 (BAnz S. 15 684 vom 28.10.2005), der zuletzt durch den Beschluss vom 17. Oktober 2024 (BAnz AT 20.01.2025 B4) geändert wurde"
+   },
+   "min_specialists": null,
+   "specialists_at_all_times": false,
+   "delegated_to_gba_directive": true,
+   "selection": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Kinder- und Jugendmedizin mit SP Neuropädiatrie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG045",
+   "number": 45,
+   "name": "Perinatalzentrum Level 2",
+   "name_in_anlage": "Perinatalzentrum Level 2",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": "Erfüllung der Anforderungen der Versorgungsstufe II gemäß Nummer II der Anlage 1 der Bekanntmachung eines Beschlusses des G-BA über Maßnahmen zur Qualitätssicherung der Versorgung von Früh- und Reifgeborenen gemäß § 136 Absatz 1 Nummer 2 SGB V in Verbindung mit § 92 Absatz 1 Satz 2 Nummer 13 SGB V vom 20. September 2005 (BAnz S. 15 684 vom 28.10.2005), der zuletzt durch den Beschluss vom 17. Oktober 2024 (BAnz AT 20.01.2025 B4) geändert wurde"
+   },
+   "min_specialists": null,
+   "specialists_at_all_times": false,
+   "delegated_to_gba_directive": true
+  },
+  {
+   "service_group_code": "LG046",
+   "number": 46,
+   "name": "Allgemeine Kinder- und Jugendmedizin",
+   "name_in_anlage": "Allgemeine Kinder- und Jugendmedizin",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin"
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Kinder- und Jugendmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG043",
+        "LG044",
+        "LG045"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG042"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG015"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "Mindestens eine der folgenden LG: LG Perinataler Schwerpunkt oder LG Perinatalzentrum Level 1 oder LG Perinatalzentrum Level 2 LG Geburten LG Intensivmedizin LG Kinder- und Jugendchirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Kinder- und Jugendchirurgie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG048",
+   "number": 48,
+   "name": "Kinder-Hämatologie und -Onkologie – Stammzelltransplantation",
+   "name_in_anlage": "Kinder-Hämatologie und -Onkologie - Stammzelltransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG049"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Kinder-Hämatologie und -Onkologie - Leukämie und Lymphome LG Palliativmedizin"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit, Zentrales Monitoring von EKG, Blutdruck und Sauerstoffsättigung auf der Station, Nichtinvasive Beatmung (einschließlich HFNC) Sofern allogene Stammzelltransplantationen durchgeführt werden: Einzelzimmer mit eigener Schleuse und kontinuierlichem Überdruck und gefilterter Luftzufuhr",
+    "qualification_text": "FA Kinder- und Jugendmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": "Erfüllung der Anforderungen gemäß den §§ 4 und 5 und der Vorgaben gemäß § 6 der Bekanntmachung eines Beschlusses des G-BA über eine Richtlinie über Maßnahmen zur Qualitätssicherung für die stationäre Versorgung von Kindern und Jugendlichen mit hämato-onkologischen Krankheiten gemäß § 136 Absatz 1 Satz 1 Nummer 2 SGB V für nach § 108 SGB V zugelassene Krankenhäuser vom 16. Mai 2006 (BAnz S. 4997 vom 13.07.2006), der zuletzt durch Beschluss vom 16. November 2024 (BAnz AT 12.12.2024 B6) geändert wurde"
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG049",
+   "number": 49,
+   "name": "Kinder-Hämatologie und -Onkologie – Leukämie und Lymphome",
+   "name_in_anlage": "Kinder-Hämatologie und Onkologie - Leukämie und Lymphome",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG048"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Kinder-Hämatologie und -Onkologie - Stammzelltransplantation LG Palliativmedizin"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit",
+    "qualification_text": "FA Kinder- und Jugendmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": "Erfüllung der Anforderungen gemäß den §§ 4 und 5 und der Vorgaben gemäß § 6 der Bekanntmachung eines Beschlusses des G-BA über eine Richtlinie über Maßnahmen zur Qualitätssicherung für die stationäre Versorgung von Kindern und Jugendlichen mit hämato-onkologischen Krankheiten gemäß § 136 Absatz 1 Satz 1 Nummer 2 SGB V für nach § 108 SGB V zugelassene Krankenhäuser vom 16. Mai 2006 (BAnz, S. 4997 vom 13.07.2006), der zuletzt durch Beschluss vom 16. November 2024 (BAnz AT 12.12.2024 B6) geändert wurde"
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG048"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG006"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG009"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Kinder-Hämatologie und -Onkologie - Stammzelltransplantation LG Komplexe Pneumologie LG Leukämie und Lymphome LG Neurochirurgie LG Palliativmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG015"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG008"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Kinder- und Jugendchirurgie LG Stammzelltransplantation"
+    },
+    "equipment_text": "Telemedizinische Behandlung",
+    "qualification_text": "FA Kinder- und Jugendmedizin mit SP Kinder- und Jugend-Hämatologie und -Onkologie FA Innere Medizin und Hämatologie und Onkologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG050",
+   "number": 50,
+   "name": "HNO",
+   "name_in_anlage": "HNO",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Elektrische Reaktionsaudiometrie (ERA)",
+    "qualification_text": "FA Hals-Nasen- Ohrenheilkunde",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG037"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG MKG"
+    },
+    "equipment_text": "MRT, PET-CT, Doppler- oder Duplex-Sonographien",
+    "qualification_text": "ZW Allergologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG051",
+   "number": 51,
+   "name": "Cochleaimplantate",
+   "name_in_anlage": "Cochleaimplantate",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG HNO LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "ERA",
+    "qualification_text": "FA für Hals-Nasen-Ohrenheilkunde",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG046"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Kinder- und Jugendmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG037"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG MKG"
+    },
+    "equipment_text": "MRT, PET-CT, Doppler- oder Duplex-Sonographien",
+    "qualification_text": "FA Phoniatrie und Pädaudiologie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG052",
+   "number": 52,
+   "name": "Neurochirurgie",
+   "name_in_anlage": "Neuro- chirurgie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Komplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Komplex"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG053"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG054"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Neurologie LG Stroke Unit"
+    },
+    "equipment_text": "Evozierte Potentiale, Sonographie einschließlich extra- und intrakranielle Doppler- und Farbduplexsonographie, CT jederzeit, MRT",
+    "qualification_text": "FA Neurochirurgie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG053"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG054"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG023",
+        "LG024",
+        "LG026"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": true,
+     "text": "LG Allgemeine Neurologie LG Stroke Unit LG Wirbelsäulenchirurgie Mindestens eine der folgenden LG: LG Endoprothetik Hüfte oder LG Endoprothetik Knie oder LG Revision Hüftendoprothetik oder LG Revision Knieendoprothese"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG037"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG057"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG HNO LG MKG LG Palliativmedizin"
+    },
+    "equipment_text": "MRT jederzeit",
+    "qualification_text": "FA Radiologie mit SP Neuroradiologie ZW Spezielle Schmerztherapie",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG053",
+   "number": 53,
+   "name": "Allgemeine Neurologie",
+   "name_in_anlage": "Allgemeine Neurologie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "CT oder MRT (Teleradiologie möglich), Elektroenzephalogramm (EEG), Elektromyographie (EMG), Evozierte Potentiale, Elektroneurographie (ENG), Sonographie einschließlich extra-und intrakranielle Doppler- und Farbduplexsonographie, Schluckdiagnostik",
+    "qualification_text": "FA Neurologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG010",
+        "LG011",
+        "LG012",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie LG Neurochirurgie Mindestens einer der folgenden LG: LG EPU/Ablation oder LG Interventionelle Kardiologie oder LG Kardiale Devices oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG035"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG050"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Augenheilkunde LG HNO"
+    },
+    "equipment_text": "",
+    "qualification_text": "ZW Geriatrie oder ZW Intensivmedizin oder ZW Palliativmedizin oder ZW Schlafmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG054",
+   "number": 54,
+   "name": "Stroke Unit",
+   "name_in_anlage": "Stroke Unit",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Allgemeine Neurologie LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG052"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG019",
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Neurochirurgie Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/interventionell oder LG Komplexe periphere arterielle Gefäße"
+    },
+    "equipment_text": "CT jederzeit oder MRT jederzeit (Befundung auch durch Teleradiologie möglich), CT-Angiographie jederzeit oder MR-Angiographie jederzeit (Befundung auch durch Teleradiologie möglich), Intra- und extrakranielle Sonographie einschließlich Farbduplex jederzeit, Transthorakale Echokardiographie (TTE), TEE, Systemische Fibrinolyse jederzeit",
+    "qualification_text": "FA Neurologie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG055",
+   "number": 55,
+   "name": "Neuro-Frühreha (NNF, Phase B)",
+   "name_in_anlage": "Neuro-Frühreha (NNF, Phase B)",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Allgemeine Neurologie"
+    },
+    "equipment_text": "CT oder MRT (Teleradiologie möglich), EKG, EEG, EMG, Elektrisch evozierte Potenziale (EVP), Motorisch evozierte Potenziale (MEP), Mobiles Ultraschallgerät einschließlich Farbduplex",
+    "qualification_text": "FA Neurochirurgie FA Neurologie FA Kinder- und Jugendmedizin mit SP Neuropädiatrie FA Physikalische und Rehabilitative Medizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Allgemeine Neurologie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG056",
+   "number": 56,
+   "name": "Geriatrie",
+   "name_in_anlage": "Geriatrie",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin LG Intensivmedizin"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053",
+        "LG054",
+        "LG055"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG023",
+        "LG024",
+        "LG025",
+        "LG026",
+        "LG028"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Urologie Mindestens eine der folgenden LG: LG Allgemeine Neurologie oder LG Stroke Unit oder LG Neuro-Frühreha (NNF, Phase B) Mindestens eine der folgenden LG: LG Endoprothetik Hüfte oder LG Endoprothetik Knie oder LG Revision Hüftendoprothese oder LG Revision Knieendoprothese oder LG Wirbelsäuleneingriffe"
+    },
+    "equipment_text": "CT",
+    "qualification_text": "ZW Geriatrie oder Schwerpunkt Geriatrie oder FA für Innere Medizin und Geriatrie",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei mit ZW Geriatrie oder Schwerpunkt Geriatrie oder FA für Innere Medizin und Geriatrie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG057",
+   "number": 57,
+   "name": "Palliativmedizin",
+   "name_in_anlage": "Palliativmedizin",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG001",
+        "LG046"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Innere Medizin oder LG Allgemeine Kinder- und Jugendmedizin"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "ZW Palliativmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens zwei FA mit ZW Palliativmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG049"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG048"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG008",
+        "LG009"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG053",
+        "LG054",
+        "LG055"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin LG Kinder-Hämatologie und -Onkologie - Leukämie und Lymphome LG Kinder-Hämatologie und -Onkologie - Stammzelltransplantation Mindestens eine der folgenden LG: LG Stammzelltransplantation oder LG Leukämie und Lymphome Mindestens eine der folgenden LG: LG Allgemeine Neurologie oder LG Stroke Unit oder LG Neuro-Frühreha (NNF, Phase B)"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG056"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Geriatrie"
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Kinder- und Jugendmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG058",
+   "number": 58,
+   "name": "Darmtransplantation",
+   "name_in_anlage": "Darmtransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG030",
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex Mindestens eine der folgenden LG: LG Bariatrische Chirurgie oder LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Viszeralchirurgie ZW Transplantationsmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG019",
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/interventionell oder LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Allgemeinchirurgie FA Gefäßchirurgie FA Kinder- und Jugendmedizin jeweils mit ZW Transplantationsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG059",
+   "number": 59,
+   "name": "Herztransplantation",
+   "name_in_anlage": "Herztransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG022"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG010",
+        "LG011",
+        "LG012",
+        "LG013"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex Mindestens eine der folgenden LG: LG Herzchirurgie oder LG Herzchirurgie - Kinder und Jugendliche Mindestens eine der folgenden LG: LG EPU/Ablation oder LG Interventionelle Kardiologie oder LG Kardiale Devices oder LG Minimalinvasive Herzklappenintervention"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Herzkatheterlabor (Rechts- und Linkskatheter), Herz-Lungen- Maschine, Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Herzchirurgie FA Innere Medizin und Kardiologie ZW Transplantationsmedizin",
+    "specialists_text": "Sechs FA, mindestens Rufbereitschaft: jederzeit; davon mindestens drei FA Herzchirurgie und drei FA Innere Medizin und Kardiologie; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 6,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG029"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Thoraxchirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "ECMO",
+    "qualification_text": "FA Thoraxchirurgie FA Innere Medizin und Pneumologie FA Kinder- und Jugendmedizin jeweils mit ZW Transplantationsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG060",
+   "number": 60,
+   "name": "Lebertransplantation",
+   "name_in_anlage": "Lebertransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG004"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG030",
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Intensivmedizin, Qualitätsanforderung Hochkomplex LG Komplexe Gastroenterologie Mindestens eine der folgenden LG: LG Bariatrische Chirurgie oder LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Viszeralchirurgie FA Innere Medizin und Gastroenterologie ZW Transplantationsmedizin",
+    "specialists_text": "Sechs FA, mindestens Rufbereitschaft: jederzeit; davon mindestens drei FA Viszeralchirurgie und drei FA Innere Medizin und Gastroenterologie; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 6,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG019",
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/interventionell oder LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Allgemeinchirurgie FA Gefäßchirurgie FA Kinder- und Jugendmedizin jeweils mit ZW Transplantationsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG061",
+   "number": 61,
+   "name": "Lungentransplantation",
+   "name_in_anlage": "Lungentransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG006"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG021",
+        "LG029"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex LG Komplexe Pneumologie LG Herzchirurgie oder LG Thoraxchirurgie"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Herz-Lungen- Maschine, Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Herzchirurgie FA Thoraxchirurgie ZW Transplantationsmedizin",
+    "specialists_text": "Fünf FA Herzchirurgie und ein FA Thoraxchirurgie, mindestens Rufbereitschaft jederzeit oder drei FA Thoraxchirurgie und ein FA Herzchirurgie, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 4,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "ECMO",
+    "qualification_text": "FA Kinder- und Jugendmedizin mit ZW Transplantationsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG062",
+   "number": 62,
+   "name": "Nierentransplantation",
+   "name_in_anlage": "Nierentransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 2,
+       "any_of": [
+        "LG005",
+        "LG038"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG030",
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": true,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex Mindestens zwei der folgenden LG: LG Komplexe Nephrologie oder LG Urologie oder mindestens eine der folgenden LG: LG Bariatrische Chirurgie oder LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG005"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG038"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG030",
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Komplexe Nephrologie LG Urologie Mindestens eine der folgenden LG: LG Bariatrische Chirurgie oder LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "equipment_text": "Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Viszeralchirurgie FA Urologie FA Innere Medizin und Nephrologie ZW Transplantationsmedizin",
+    "specialists_text": "Neun FA, mindestens Rufbereitschaft: jederzeit; davon mindestens drei FA Viszeralchirurgie, drei FA Urologie und drei FA Innere Medizin und Nephrologie; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 9,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  },
+  {
+   "service_group_code": "LG063",
+   "number": 63,
+   "name": "Pankreastransplantation",
+   "name_in_anlage": "Pankreastransplantation",
+   "minimum": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG014"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG001"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG064"
+       ]
+      },
+      {
+       "min": 1,
+       "any_of": [
+        "LG030",
+        "LG031",
+        "LG032",
+        "LG033",
+        "LG034"
+       ]
+      }
+     ],
+     "quality": {
+      "LG064": "Hochkomplex"
+     },
+     "nested": false,
+     "unparsed": false,
+     "text": "LG Allgemeine Chirurgie LG Allgemeine Innere Medizin LG Intensivmedizin, Qualitätsanforderung Hochkomplex Mindestens eine der folgenden LG: LG Bariatrische Chirurgie oder LG Lebereingriffe oder LG Ösophaguseingriffe oder LG Pankreaseingriffe oder LG Tiefe Rektumeingriffe"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "Röntgen, CT jederzeit, Teleradiologischer Befund möglich, MRT",
+    "qualification_text": "FA Viszeralchirurgie ZW Transplantationsmedizin",
+    "specialists_text": "Drei FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Transplantationsmedizin",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false,
+   "selection": {
+    "site": {
+     "groups": [
+      {
+       "min": 1,
+       "any_of": [
+        "LG018",
+        "LG019",
+        "LG020"
+       ]
+      }
+     ],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": "Mindestens eine der folgenden LG: LG Bauchaortenaneurysma oder LG Carotis operativ/interventionell oder LG Komplexe periphere arterielle Gefäße"
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA Allgemeinchirurgie FA Gefäßchirurgie FA Kinder- und Jugendmedizin jeweils mit ZW Transplantationsmedizin",
+    "specialists_text": "",
+    "other_text": ""
+   }
+  },
+  {
+   "service_group_code": "LG064",
+   "number": 64,
+   "name": "Intensivmedizin",
+   "name_in_anlage": "Intensivmedizin",
+   "minimum": {
+    "site": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "cooperation": {
+     "groups": [],
+     "quality": {},
+     "nested": false,
+     "unparsed": false,
+     "text": ""
+    },
+    "equipment_text": "",
+    "qualification_text": "FA aus einem Gebiet der unmittelbaren Patientenversorgung ZW Intensivmedizin FA Anästhesiologie",
+    "specialists_text": "Drei intensivmedizinisch erfahrene FA, mindestens Rufbereitschaft: jederzeit; davon mindestens ein FA mit ZW Intensivmedizin oder ein FA Anästhesiologie",
+    "other_text": ""
+   },
+   "min_specialists": 3,
+   "specialists_at_all_times": true,
+   "delegated_to_gba_directive": false
+  }
+ ]
+}

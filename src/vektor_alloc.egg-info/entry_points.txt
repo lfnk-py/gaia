@@ -1,0 +1,4 @@
+[console_scripts]
+vektor-catalog = vektor_alloc.catalog:main
+vektor-demo = vektor_alloc.demo:main
+vektor-edge = vektor_alloc.edge.collector:main

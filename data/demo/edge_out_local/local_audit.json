@@ -1,0 +1,53 @@
+{
+  "warning": "Exact counts. Keep this file inside the hospital; it is not part of the export.",
+  "generated_at_utc": "2026-12-11T21:56:24+00:00",
+  "row_accounting": {
+    "rows_read": 50630,
+    "rows_invalid": 2,
+    "rows_out_of_scope_billing_area": 8,
+    "rows_aggregated": 50620,
+    "rows_by_care_setting": {
+      "EXCLUDED": 107,
+      "HYBRID_DRG": 682,
+      "INPATIENT": 49831
+    },
+    "discharge_month_first": "2025-01",
+    "discharge_month_last": "2025-12"
+  },
+  "coverage": {
+    "drg_ungrouped": 244,
+    "drg_invalid": 0,
+    "inpatient_valued_by_catalog": 49591,
+    "lg_missing": 0,
+    "lg_invalid": 0,
+    "lg_999_incomplete_coding": 0
+  },
+  "grouping": {
+    "rows_read": 50376,
+    "duplicate_keys_dropped": 0,
+    "columns_read": [
+      "IK",
+      "KH-internes-Kennzeichen",
+      "DRG"
+    ],
+    "joined_on": "IK + KH-internes-Kennzeichen"
+  },
+  "share_of_cases_in_suppressed_lg_cells": 0.0006,
+  "grain_diagnostics": {
+    "month x LG x DRG": {
+      "cells": 7021,
+      "cells_below_k": 0.6077,
+      "cases_in_cells_below_k": 0.178
+    },
+    "year x LG x DRG": {
+      "cells": 841,
+      "cells_below_k": 0.2188,
+      "cases_in_cells_below_k": 0.0073
+    },
+    "year x LG": {
+      "cells": 66,
+      "cells_below_k": 0.0606,
+      "cases_in_cells_below_k": 0.0001
+    }
+  }
+}

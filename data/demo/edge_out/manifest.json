@@ -1,0 +1,131 @@
+{
+  "tool": "vektor-alloc edge collector",
+  "tool_version": "0.1.0",
+  "schema_version": "vektor-alloc-edge-v0.1",
+  "generated_at_utc": "2026-12-11T21:56:24+00:00",
+  "input_specification": "Datensatzbeschreibung § 21 KHEntgG, Fortschreibung vom 27.11.2026 (gilt ab Datenjahr 2026), Datei Fall",
+  "inputs": {
+    "fall": {
+      "file": "Fall.csv",
+      "columns_read": [
+        "Aufnahmeanlass",
+        "Aufnahmedatum",
+        "Beatmungsstunden",
+        "Entgeltbereich",
+        "Entlassender-Standort",
+        "Entlassungsdatum",
+        "Entlassungsgrund",
+        "IK",
+        "KH-internes-Kennzeichen",
+        "Leistungsgruppe",
+        "Verweildauer-Intensiv"
+      ],
+      "columns_present_not_read": [
+        "Versicherten-ID",
+        "Vertragskennzeichen-64b-Modellvorhaben",
+        "IK-der-Krankenkasse",
+        "Geburtsjahr",
+        "Geburtsmonat",
+        "Geschlecht",
+        "PLZ",
+        "Wohnort",
+        "Stadtteil",
+        "Aufnahmegrund",
+        "Fallzusammenführung",
+        "Fallzusammenführungsgrund",
+        "Aufnahmegewicht",
+        "Alter-in-Tagen-am-Aufnahmetag",
+        "Alter-in-Jahren-am-Aufnahmetag",
+        "Patientennummer",
+        "Interkurrente-Dialysen",
+        "Behandlungsbeginn-vorstationär",
+        "Behandlungstage-vorstationär",
+        "Behandlungsende-nachstationär",
+        "Behandlungstage-nachstationär",
+        "IK-Verlegungs-KH",
+        "Belegungstage-in-anderem-Entgeltbereich",
+        "Beurlaubungstage-PSY",
+        "Kennung-Besonderer-Fall-Modellvorhaben"
+      ]
+    },
+    "grouping": {
+      "columns_read": [
+        "IK",
+        "KH-internes-Kennzeichen",
+        "DRG"
+      ],
+      "joined_on": "IK + KH-internes-Kennzeichen"
+    },
+    "catalog": {
+      "file": "aG-DRG_2027_HA.csv",
+      "sha256": "6f5c4f2af549fe462943913d44f8a11b8399ca8830c5e85f94a9b7c5ae55a2ef",
+      "drg_count": 1228
+    }
+  },
+  "data_quality": {
+    "note": "patient counts: 0 exact, 1 to 4 shown as '<5', others rounded to a multiple of 5",
+    "discharge_month_first": "2025-01",
+    "discharge_month_last": "2025-12",
+    "rows": {
+      "rows_read": 50630,
+      "rows_invalid": "<5",
+      "rows_out_of_scope_billing_area": 10,
+      "rows_aggregated": 50620,
+      "rows_by_care_setting": {
+        "EXCLUDED": 105,
+        "HYBRID_DRG": 680,
+        "INPATIENT": 49830
+      }
+    },
+    "coverage": {
+      "drg_ungrouped": 245,
+      "drg_invalid": 0,
+      "inpatient_valued_by_catalog": 49590,
+      "lg_missing": 0,
+      "lg_invalid": 0,
+      "lg_999_incomplete_coding": 0
+    },
+    "grouping": {
+      "rows_read": 50375,
+      "duplicate_keys_dropped": 0
+    }
+  },
+  "privacy_checks": {
+    "k_threshold": 5,
+    "distinct_sites": 5,
+    "max_sites_allowed": 200,
+    "smallest_published_cell": {
+      "site_lg_year": 5,
+      "site_lg_drg_year": 5,
+      "site_quarter": 5
+    },
+    "secondary_suppression": "passed",
+    "drg_detail_reconciles_to_lg_totals": "passed",
+    "case_keys_in_output": 0
+  },
+  "outputs": {
+    "site_lg_year": {
+      "file": "site_lg_year.parquet",
+      "rows": 66,
+      "sha256": "149f67b43f462217419f09472c927c374051dab76bc6716970b910b680e152ef",
+      "suppressed_rows": 7,
+      "audit_csv": "site_lg_year.csv",
+      "audit_csv_sha256": "3fa15f088d6fee4cf83afa3b911737dc1b4f5dc7757bb248b2be3facb6d551bc"
+    },
+    "site_lg_drg_year": {
+      "file": "site_lg_drg_year.parquet",
+      "rows": 677,
+      "sha256": "8a7c0da87d8b09663ee47954bb29b69081d7c4b4343a799eec01a8ab2f3c3dcd",
+      "audit_csv": "site_lg_drg_year.csv",
+      "audit_csv_sha256": "07a59a115161f179496ff31f5ca17d66901a0efd9e6fce7e25a89b5af2f747c5"
+    },
+    "site_quarter": {
+      "file": "site_quarter.parquet",
+      "rows": 59,
+      "sha256": "92a5592d32ecb8566688306685479bef710c637e2ffeed17b5839bed25da7d1e",
+      "suppressed_rows": 12,
+      "audit_csv": "site_quarter.csv",
+      "audit_csv_sha256": "4b7664fdd0bd1c3a4ac756c8fdea3c816cbf8551ce2b0601b8d89c0d459e7597"
+    }
+  }
+}
