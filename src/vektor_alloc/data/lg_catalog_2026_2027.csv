@@ -1,0 +1,66 @@
+service_group_code,lg_name,is_active
+LG001,Allgemeine Innere Medizin,true
+LG002,Komplexe Endokrinologie und Diabetologie,true
+LG003,nicht belegt,false
+LG004,Komplexe Gastroenterologie,true
+LG005,Komplexe Nephrologie,true
+LG006,Komplexe Pneumologie,true
+LG007,Komplexe Rheumatologie,true
+LG008,Stammzelltransplantation,true
+LG009,Leukämie und Lymphome,true
+LG010,EPU/Ablation,true
+LG011,Interventionelle Kardiologie,true
+LG012,Kardiale Devices,true
+LG013,Minimalinvasive Herzklappenintervention,true
+LG014,Allgemeine Chirurgie,true
+LG015,Kinder- und Jugendchirurgie,true
+LG016,nicht belegt,false
+LG017,Plastische und Rekonstruktive Chirurgie,true
+LG018,Bauchaortenaneurysma,true
+LG019,Carotis operativ/interventionell,true
+LG020,Komplexe periphere arterielle Gefäße,true
+LG021,Herzchirurgie,true
+LG022,Herzchirurgie – Kinder und Jugendliche,true
+LG023,Endoprothetik Hüfte,true
+LG024,Endoprothetik Knie,true
+LG025,Revision Hüftendoprothese,true
+LG026,Revision Knieendoprothese,true
+LG027,Spezielle Traumatologie,true
+LG028,Wirbelsäuleneingriffe,true
+LG029,Thoraxchirurgie,true
+LG030,Bariatrische Chirurgie,true
+LG031,Lebereingriffe,true
+LG032,Ösophaguseingriffe,true
+LG033,Pankreaseingriffe,true
+LG034,Tiefe Rektumeingriffe,true
+LG035,Augenheilkunde,true
+LG036,Haut- und Geschlechtskrankheiten,true
+LG037,MKG,true
+LG038,Urologie,true
+LG039,Allgemeine Frauenheilkunde,true
+LG040,Ovarial-CA,true
+LG041,Senologie,true
+LG042,Geburten,true
+LG043,Perinataler Schwerpunkt,true
+LG044,Perinatalzentrum Level 1,true
+LG045,Perinatalzentrum Level 2,true
+LG046,Allgemeine Kinder- und Jugendmedizin,true
+LG047,nicht belegt,false
+LG048,Kinder-Hämatologie und -Onkologie – Stammzelltransplantation,true
+LG049,Kinder-Hämatologie und -Onkologie – Leukämie und Lymphome,true
+LG050,HNO,true
+LG051,Cochleaimplantate,true
+LG052,Neurochirurgie,true
+LG053,Allgemeine Neurologie,true
+LG054,Stroke Unit,true
+LG055,"Neuro-Frühreha (NNF, Phase B)",true
+LG056,Geriatrie,true
+LG057,Palliativmedizin,true
+LG058,Darmtransplantation,true
+LG059,Herztransplantation,true
+LG060,Lebertransplantation,true
+LG061,Lungentransplantation,true
+LG062,Nierentransplantation,true
+LG063,Pankreastransplantation,true
+LG064,Intensivmedizin,true
+LG065,nicht belegt,false
