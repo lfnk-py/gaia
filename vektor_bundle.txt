@@ -1,0 +1,2706 @@
+===== README.md =====
+# Vektor-Alloc v0.1
+
+Vorhalte portfolio simulator (Engine F) and intra-group price-dispersion scanner (Engine P) for German
+multi-site hospital groups, with a zero-PHI edge collector that runs inside the hospital network.
+
+v0.1 runs end to end on synthetic hospitals. It values the cases with InEK's real aG-DRG 2027 Vorhalte/rDRG
+split catalog when the workbooks are in `../hospitaldata`.
+
+## Quickstart (PowerShell)
+
+The virtual environment lives outside OneDrive so that sync does not churn through thousands of files.
+
+```powershell
+python -m venv $env:USERPROFILE\.venvs\vektor-alloc
+& $env:USERPROFILE\.venvs\vektor-alloc\Scripts\python.exe -m pip install -e ".[dev]"
+& $env:USERPROFILE\.venvs\vektor-alloc\Scripts\python.exe -m pytest
+& $env:USERPROFILE\.venvs\vektor-alloc\Scripts\python.exe -m vektor_alloc.demo
+```
+
+The demo writes `data/demo/report.md`; the warehouse is `data/demo/warehouse.duckdb`. The edge files (`edge_out/*.csv`) are what would leave a hospital.
+
+Single steps:
+
+```powershell
+vektor-catalog --full "..\hospitaldata\Fallpauschalenkatalog 2027_2026-09-25.xlsx" --split "..\hospitaldata\Zerlegter Fallpauschalenkatalog 2027 in Vorhalte- und rDRG-Bewertungsrelationen.xlsx" --out data\catalog\aG-DRG_2027_HA.csv
+vektor-edge --fall Fall.csv --grouping grouping.csv --catalog data\catalog\aG-DRG_2027_HA.csv --out edge_out --audit-csv
+```
+
+## Layout
+
+| Path | What it does |
+|---|---|
+| `src/vektor_alloc/catalog.py` | Joins the two InEK 2027 workbooks into one table. Implements the effective weight per case: short stay, long stay, transfer. |
+| `src/vektor_alloc/edge/collector.py` | Zero-PHI edge collector: § 21 Datei Fall plus grouper export in, k-anonymised Parquet/CSV plus manifest out. Needs only `duckdb`. |
+| `src/vektor_alloc/edge/s21_fall_2026_2027.json` | Column mapping, taken from the § 21 specification of 27.11.2026. |
+| `src/vektor_alloc/engine_f.py` | InEK three-step allocation, scenario actions, the 20 % recalculation rule, convergence, stress tests, Monte Carlo. |
+| `src/vektor_alloc/anlage1.py` | Parser for Anlage 1 zu § 135e SGB V: per LG, the on-site and cooperation requirements, specialist minimums, and the remaining criteria as text. Also checks a portfolio for unmet on-site requirements. |
+| `src/vektor_alloc/data/anlage1_135e_sgbv.json` | Parsed snapshot of Anlage 1 (Fundstelle: BGBl. 2026 I Nr. 228, retrieved 11.12.2026). |
+| `src/vektor_alloc/consolidation.py` | Consolidation optimiser: a robust MILP (PuLP 4 + HiGHS) that decides per site × LG whether to keep, close or move. Every plan is re-scored exactly with Engine F; also produces the closure frontier. |
+| `src/vektor_alloc/engine_p.py` | Price dispersion: P10 benchmark, unit and rebate normalisation, error flags, GTIN/PZN checks. |
+| `src/vektor_alloc/sql/schema.sql` | Canonical DuckDB schema: core tables plus the German cartridge (`ref_*`). |
+| `src/vektor_alloc/warehouse.py` | Loaders and the queries that feed the engines. |
+| `src/vektor_alloc/synth.py` | Synthetic § 21 files, competitors and invoices. Site and IK numbers start with 99. |
+| `tests/` | 54 tests: InEK's worked example, a check of the real catalog, optimiser cases computed by hand, and Anlage 1 values checked against the statute text. |
+
+## What the source documents changed against the first draft
+
+Checked against the InEK files in `../hospitaldata`: the § 37 concept of 28.09.2026, the § 21 specification of 27.11.2026, and both 2027 catalogs. The legal points come from a web fact-check of the consolidated KHG, KHEntgG and SGB V texts on 11.12.2026; verify them before any CFO sees them.
+
+| First draft said | What holds | What the code does |
+|---|---|---|
+| Vorhalte share 60 % of DRG revenue | The 60 % applies to a cost base without variable material costs, net of nursing. In the split catalog the Vorhalte-BR is a median 35 % of each DRG weight (P10–P90: 23–42 %). | Uses the catalog's Vorhalte-BR per DRG. No 60 % factor. |
+| A ±20 % corridor re-slices budgets every year | Shares are recalculated in the first year, two years later, then every three years. At a recalculation a case number that moved more than 20 % resets to the full new number (§ 37 Abs. 2 KHG). | `recalculated_cases()` / `recalculate()`; stress tests at +15 % (no effect) and +25 % (cliff). |
+| Site share = case count × VCMI | Only sites the Land assigned the LG to get a share. Fallzahl = Planfallzahl if the Land set one, otherwise basis-year cases (2025 for 2027). New providers get the case-weighted Land VCMI. The pot uses 2024 cases for 2026–2029, including sites that later lose the LG. | `allocate()`; InEK's worked example is a test. |
+| Convergence 0.66 / 0.33 | Confirmed (§ 6b KHEntgG). 2026–27 budget-neutral; money moves from 2028; first binding notice by 10.12.2027. | `convergence_path()` |
+| Quarterly 5 % trigger | Only on request, from 2028. A surcharge applies if Q1–Q3 Vorhalte revenue is expected to trail ¼ of the budget by 5 % or more; the annual settlement evens out in full. A liquidity issue, not a P&L one. | Not modelled. `fact_site_quarter` holds the data for it. |
+| FALL has `DRG`, `Behandlungsart`; ICU = `Beatmungsstunden` | FALL has no DRG column (the billed DRG is in Datei Entgelte, § 301 key). The care setting is `Entgeltbereich` (DRG/HYB/BW*/BG*/PSY/PIA/AOP). ICU is `Verweildauer-Intensiv` in days with a decimal comma. `Leistungsgruppe` is per case (LG001–LG065, LG999). | Real field names; DRG from the hospital's own 2027 grouper export. InEK regroups the basis year with aG-DRG 2027, so this is the right source. |
+| Monthly site × LG × DRG cube with k = 5 | On 48,770 synthetic cases, 61.5 % of cells and 18 % of cases would be suppressed at that grain. At year × LG it is 0.0 % of cases. | Annual LG cube, annual DRG detail with an `*OTHER*` roll-up, quarterly site totals. Secondary suppression throughout. |
+| 61 LGs | Confirmed: LG001–LG065, with LG003, LG016, LG047 and LG065 "nicht belegt". | `data/lg_catalog_2026_2027.csv` |
+| Staffing minimums and co-location rules | Per Anlage 1 zu § 135e SGB V (BGBl. 2026 I Nr. 228), almost every LG needs Intensivmedizin on site. Most need three specialists; the range is 3 to 9. Four LGs defer to G-BA directives instead. | `anlage1.py` parses the table; the optimiser enforces the on-site requirements. |
+
+## Edge collector guarantees
+
+These are enforced in code; the run stops before writing if one fails.
+
+- **Columns read:** only the columns named in the mapping. The manifest lists the other 25 (Versicherten-ID, Geburtsjahr, PLZ, …) as present but not read.
+- **Output columns:** on an allow-list. No output value may equal a case key. A site column that is mapped by mistake is refused: more than 200 "sites" stops the run.
+- **Minimum cell size:** every published cell has at least k = 5 cases. Within any group whose total can be derived, the suppressed cells sum to 0 or to at least k, so subtraction recovers nothing.
+- **Reconciliation:** DRG detail reconciles exactly to the published LG totals.
+- **Manifest:** holds SHA-256 hashes of every output, row accounting, coverage, and a grain diagnostic.
+- **Known gaps:**
+  - No dominance rule yet for magnitude sums (ICU days, ventilation hours).
+  - Staff tables are not exported. Staff counts per LG can identify individual physicians and need the same treatment.
+
+## Engine F in brief
+
+`allocate(market, pots, lbfw)` implements step 3 of the InEK concept on top of given Land × LG pots. Euros are Vorhaltevolumen × Landesbasisfallwert. Scenario actions:
+
+- `SetPlanCases`
+- `SetAssignment`
+- `AddSite`: a new provider
+- `ShiftCases`: a Leistungsverlagerung under § 135f SGB V
+
+`stress_test()` runs the standard what-ifs per LG; `monte_carlo()` draws competitor case numbers at the next recalculation.
+
+Assumptions to revisit:
+- **Recalculation:** Vorhalte-CMI stays fixed at a recalculation; only the case number moves.
+- **2027 baseline:** proxied by the group's own effective Vorhalte-BR × base rate.
+- **Weights:** Belegabteilung weights are not imported (Hauptabteilung weights are used for every case).
+- **Exclusions:** Hybrid-DRG candidates are not excluded from the basis year.
+- **Mindestvorhaltezahlen:** not applied. The regulation was due by 12.12.2026, with effect 1–3 years later.
+
+## Consolidation optimiser
+
+`consolidation.optimise(market, pots, lbfw, economics, lg_rules, capacity, Settings(...))` decides, for every unit (client site × LG), whether to keep it. A closed unit's patients go to other client sites that keep the LG, or out of the group.
+
+**Objective.** The worst-case EBITDA over the rival scenarios (`objective="expected"` takes the mean). The scenarios are: market as today, rivals' case numbers +20 %, and one new rival per LG. The model takes the steady-state view after the next InEK recalculation, so case numbers follow the patients.
+
+**Economics per unit:**
+- **Vorhalte budget:** concave in the group's case mix, so the MILP uses tangent cuts.
+- **rDRG revenue.**
+- **Variable cost per case.**
+- **Specialist FTE:** at least the § 135e minimum while the unit is open, otherwise scaling with cases.
+- **Other fixed cost** per open unit.
+- **Transition cost** per closure, annualised.
+- **Leakage:** patients who leave the group strengthen rivals. The MILP prices this to first order; the exact scoring counts it in full.
+
+**Constraints:**
+- Retention by site pair.
+- Bed-day capacity per site.
+- LGs required on site.
+- Growth cap per unit (`max_growth`).
+- Units locked open or closed.
+- Cap on closures (`max_closures`).
+- Every LG kept at one site at least (`keep_every_lg`).
+- Optional Mindestvorhaltezahlen (`min_cases` in `lg_rules`).
+
+**Exact scoring.** Every plan, and the status quo, is re-scored with `engine_f.allocate`; the reported figures are those. In the demo the MILP's estimate lies within 0.03 % of the exact value.
+
+**Closure frontier.** `closure_frontier()` re-solves for each cap on closures, so the largest gains show first. In the demo, 3 of 13 closures capture about 40 % of the value and 7 capture about 77 %.
+
+**Why the growth cap matters.** Fixed costs here do not rise with volume. Without `max_growth`, a hub would absorb any number of cases that fits its beds. The demo uses 50 %.
+
+**Not modelled:**
+- Hybrid-DRG shifts: billing follows the § 115f catalog, not the hospital's choice.
+- OR minutes and hiring limits.
+- The 20 % rule delaying small changes.
+- The 2028–2029 phase-in: apply `engine_f.convergence_path` to the result.
+
+In the demo, specialist minimums and on-site requirements come from Anlage 1. Productivity, costs, distances and the growth cap are illustrative (`synth.LG_ECONOMICS_ILLUSTRATIVE`). The plan demonstrates the mechanics; it is not advice.
+
+## Anlage 1 zu § 135e SGB V
+
+`anlage1.rules_frame()` returns one row per LG from the packaged snapshot:
+- the specialist minimum (`min_specialist_fte`);
+- whether specialists must be available at all times;
+- the on-site requirements as groups, each "at least n of these LGs";
+- the Intensivmedizin tier required (Komplex or Hochkomplex);
+- the cooperation requirements.
+
+`anlage1.site_requirement_gaps(portfolio)` lists the units of a portfolio that miss an on-site requirement today. In the demo, the orthopaedic clinic lacks Intensivmedizin and Allgemeine Innere Medizin for Endoprothetik Hüfte and Knie.
+
+Refresh the snapshot when the law changes:
+
+```powershell
+& $env:USERPROFILE\.venvs\vektor-alloc\Scripts\python.exe -m vektor_alloc.anlage1 --out src\vektor_alloc\data\anlage1_135e_sgbv.json
+```
+
+What is used, and what is only stored:
+- **Used:** only the Mindestvoraussetzungen bind. The optimiser enforces the on-site groups and the specialist minimums, counted as FTE.
+- **Stored, not modelled:**
+  - the Auswahlkriterien;
+  - equipment and qualification texts;
+  - the Intensivmedizin tier;
+  - cooperation requirements, which a partner is assumed to cover.
+- **Not enforced:** Nierentransplantation (LG062) has a nested rule ("two of …, or one of …"), so it is flagged and left out.
+- **No minimum:** LG022 and LG043–LG045 defer to G-BA directives and carry no specialist minimum. The optimiser asks for an explicit value.
+- **Units that fail today:** they stay feasible in the optimiser, which assumes an exception or cooperation. They are listed so that you can judge them.
+
+## Legal and data notes
+
+- **Market data:** InEK sends each hospital its 2027 Vorhaltevolumen per LG by 28.02.2027, then publishes the figures per Träger on its website. That only covers Länder that report their LG assignments by 31.12.2026.
+  - This is free, exact competitor data, better than estimating from G-BA reports.
+  - It also means a CFO gets the current state for free; the value of the product lies in scenarios.
+- **InEK LG definitions handbook:** its terms bar commercial use and redistribution. Rely on the hospital's certified grouper, as the collector does, or license one.
+- **G-BA Qualitätsberichte (XML):** free via the Qb-Datenportal, and commercial use is allowed if declared on the order form.
+  - Cite the source and reporting year.
+  - The G-BA must be told about outputs that name individual hospitals; this applies to any dossier about a named group.
+- **§ 393 SGB V:** covers personal data only. Pseudonymised § 21 extracts in a cloud fall under it; truly anonymous aggregates do not. Get a DPO or legal opinion on the edge output before the first pilot.
+
+## Next steps
+
+1. **Real optimiser inputs:**
+   - costs from the group's cost accounting (`fact_site_resources`);
+   - OR minutes and hiring limits as further constraints;
+   - the Intensivmedizin tier of each site, checked against the tiers Anlage 1 requires.
+2. **InEK publication harvester:** a loader for the per-Träger Vorhaltevolumen InEK publishes after 28.02.2027, feeding `ref_site_lg_basis` and `ref_land_lg_volume`.
+3. **More collector inputs:** pass the § 21 file `Krankenhausstruktur_Leistungsgruppen` through to `ref_lg_assignment`; add Belegabteilung weights and the Hybrid-DRG exclusion.
+4. **LLM product normaliser:** for invoice lines without a GTIN or PZN.
+
+
+===== data/demo/report.md =====
+# Vektor-Alloc v0.1 demo report (synthetic data)
+
+Weights: InEK aG-DRG 2027, real weights (1228 DRGs, Hauptabteilungen). Hospitals, cases, competitors, Land pots, the base rate (4,500 €) and invoices are synthetic. Land code `DE-SYN` is not a real state.
+
+## 1. Edge collector
+
+Read 50,630 case rows; aggregated 50,620; rejected 2 invalid and 8 out-of-scope rows. Columns present but never read: 25 (including Versicherten-ID, Geburtsjahr, PLZ, Wohnort).
+
+Privacy checks passed: k = 5, smallest published cells {'site_lg_year': 5, 'site_lg_drg_year': 5, 'site_quarter': 5}, secondary suppression and DRG reconciliation passed, 0.06% of cases sit in suppressed LG cells.
+
+Why the published grain is annual (share of cells and of cases that k = 5 would suppress):
+
+| Grain | Cells | Cells below k | Cases in those cells |
+|---|---|---|---|
+| month x LG x DRG | 7,021 | 60.8% | 17.8% |
+| year x LG x DRG | 841 | 21.9% | 0.7% |
+| year x LG | 66 | 6.1% | 0.0% |
+
+## 2. Engine F: Vorhaltevolumen 2027 for the client group
+
+| Site | LGs | Vorhaltevolumen (BR) | Budget |
+|---|---|---|---|
+| 990000101 | 13 | 12,520.2 | 56,341,024 € |
+| 990000102 | 11 | 6,398.6 | 28,793,488 € |
+| 990000103 | 8 | 3,394.9 | 15,276,874 € |
+| 990000104 | 6 | 2,232.4 | 10,045,631 € |
+| 990000105 | 3 | 1,172.9 | 5,278,170 € |
+
+Group target 115,735,187 € against a 2027 baseline of 107,164,638 € (proxy: the group's own effective Vorhalte-BR x base rate). The gap comes from the synthetic market: competitors that lose an LG keep their 2024 cases in the pot, which the assigned sites share. Pot divided by assigned Vorhalte case mix, by LG: LG001 1.00, LG004 1.44, LG011 1.13, LG014 1.00, LG023 1.06, LG024 1.09, LG038 1.06, LG039 0.97, LG042 1.52, LG053 1.23, LG054 1.11, LG056 1.10, LG064 1.11. Convergence (§ 6b KHEntgG):
+
+| Year | Factor on (baseline - target) | Budget |
+|---|---|---|
+| 2027 | 1.00 | 107,164,638 € |
+| 2028 | 0.66 | 110,078,625 € |
+| 2029 | 0.33 | 112,906,906 € |
+| 2030 | 0.00 | 115,735,187 € |
+
+Largest losses in the deterministic stress tests:
+
+| LG | Scenario | Change | Change % |
+|---|---|---|---|
+| LG001 | Neuer Wettbewerber in Mediangröße | -3,677,752 € | -9.6% |
+| LG001 | Neuberechnung: Wettbewerber +25% (außerhalb 20 %) | -3,148,680 € | -8.2% |
+| LG004 | Eigener kleinster Standort verliert die LG | -2,839,403 € | -100.0% |
+| LG001 | Planfallzahlen der Wettbewerber +20% | -2,560,882 € | -6.7% |
+| LG001 | Eigener kleinster Standort verliert die LG | -2,173,312 € | -5.7% |
+| LG011 | Eigener kleinster Standort verliert die LG | -1,808,389 € | -26.5% |
+| LG064 | Neuberechnung: Wettbewerber +25% (außerhalb 20 %) | -1,783,563 € | -12.6% |
+| LG014 | Neuberechnung: Wettbewerber +25% (außerhalb 20 %) | -1,591,106 € | -13.9% |
+
+Monte Carlo of competitor case numbers at the next recalculation (sigma 12 %, 20 % rule, 5,000 runs), change of the group total: P5 -1,876,386 €, median -290,097 €, P95 1,039,222 €.
+
+Vorhalte-only what-if: move all LG023 Endoprothetik Hüfte cases from 990000104 to 990000105 (Leistungsverlagerung). Net change of the group's Vorhalte budget: 1,206 €. Whether a move pays depends on costs, which the optimiser in section 3 weighs.
+
+## 3. Engine F: consolidation optimiser
+
+Check of today's portfolio against the on-site requirements of Anlage 1 zu § 135e SGB V (Fundstelle: BGBl. 2026 I Nr. 228, S. 47 - 94):
+
+| Site | LG | Required on site, missing |
+|---|---|---|
+| 990000105 | LG014 | LG064 |
+| 990000105 | LG023 | LG064 |
+| 990000105 | LG023 | LG001 |
+| 990000105 | LG024 | LG064 |
+| 990000105 | LG024 | LG001 |
+
+The optimiser keeps these units feasible (an exception or cooperation is assumed) and lists them under Notes. The Land may refuse such assignments.
+
+Robust MILP (HiGHS): it maximises the group's worst-case EBITDA over three rival scenarios, in the steady state after the next recalculation. Each unit is a site x LG; the model keeps it, or closes it and moves its patients. Specialist minimums and LGs required on site come from Anlage 1 zu § 135e SGB V. Productivity, fixed and variable costs, bed capacity, patient retention and a growth cap of 50% per unit are illustrative (synth.LG_ECONOMICS_ILLUSTRATIVE). The plan follows from them, so read it as a demonstration of the mechanics.
+
+| Rival scenario | EBITDA status quo | EBITDA with plan | Change |
+|---|---|---|---|
+| Markt wie heute | 143,752,943 € | 150,624,252 € | 6,871,309 € |
+| Wettbewerber-Fallzahlen +20% | 132,736,665 € | 139,993,193 € | 7,256,528 € |
+| Neuer Wettbewerber je LG | 130,856,149 € | 138,169,591 € | 7,313,442 € |
+
+Solver status Optimal. The MILP estimated its worst case at 138,128,353 €; the exact scoring with the Engine F allocator gives 138,169,591 €.
+
+Units the plan changes (contribution = Vorhalte + rDRG revenue - variable, specialist and fixed costs, in the first scenario):
+
+| Site | LG | Action | Cases now | Cases after | Contribution now | Contribution after |
+|---|---|---|---|---|---|---|
+| 990000101 | LG011 | keep, receives 693 cases | 1,795 | 2,488 | 5,033,129 € | 7,472,531 € |
+| 990000102 | LG011 | close: 894 to 990000101 | 894 | 0 | 1,085,101 € | 0 € |
+| 990000101 | LG014 | keep, receives 507 cases | 2,388 | 2,895 | 3,850,350 € | 4,871,290 € |
+| 990000102 | LG014 | keep, receives 788 cases | 1,577 | 2,366 | 2,185,221 € | 3,830,802 € |
+| 990000103 | LG014 | close: 751 to 990000101, 267 to 990000102 | 1,018 | 0 | 1,046,729 € | 0 € |
+| 990000104 | LG014 | close: 741 to 990000102, 86 to 990000105 | 827 | 0 | 633,585 € | 0 € |
+| 990000105 | LG014 | keep, receives 68 cases | 137 | 206 | -1,230,371 € | -1,046,192 € |
+| 990000101 | LG023 | keep, receives 57 cases | 693 | 750 | 1,469,089 € | 1,685,826 € |
+| 990000102 | LG023 | keep, receives 222 cases | 443 | 664 | 595,745 € | 1,444,074 € |
+| 990000103 | LG023 | close: 84 to 990000101, 175 to 990000102 | 259 | 0 | -205,179 € | 0 € |
+| 990000104 | LG023 | close: 106 to 990000102, 13 to 990000105 | 119 | 0 | -728,650 € | 0 € |
+| 990000105 | LG023 | keep, receives 11 cases | 888 | 899 | 2,213,992 € | 2,245,642 € |
+| 990000101 | LG024 | keep, receives 98 cases | 555 | 653 | 1,752,824 € | 2,251,697 € |
+| 990000102 | LG024 | keep, receives 172 cases | 345 | 518 | 638,077 € | 1,540,197 € |
+| 990000103 | LG024 | close: 145 to 990000101, 73 to 990000102 | 218 | 0 | -27,166 € | 0 € |
+| 990000104 | LG024 | close: 147 to 990000102 | 147 | 0 | -361,794 € | 0 € |
+| 990000101 | LG038 | keep, receives 499 cases | 1,304 | 1,803 | 2,241,775 € | 3,244,109 € |
+| 990000102 | LG038 | close: 644 to 990000101 | 644 | 0 | 473,635 € | 0 € |
+| 990000102 | LG039 | keep, receives 278 cases | 597 | 875 | 297,374 € | 928,447 € |
+| 990000103 | LG039 | close: 348 to 990000102 | 348 | 0 | -301,158 € | 0 € |
+| 990000102 | LG042 | keep, receives 360 cases | 896 | 1,256 | 1,959,257 € | 3,293,245 € |
+| 990000103 | LG042 | close: 450 to 990000102 | 450 | 0 | 246,699 € | 0 € |
+| 990000101 | LG053 | keep, receives 618 cases | 1,492 | 2,110 | 3,090,215 € | 4,632,235 € |
+| 990000102 | LG053 | close: 798 to 990000101 | 798 | 0 | 1,307,570 € | 0 € |
+| 990000101 | LG054 | keep, receives 387 cases | 1,090 | 1,477 | 2,691,570 € | 3,950,255 € |
+| 990000102 | LG054 | close: 499 to 990000101 | 499 | 0 | 616,677 € | 0 € |
+| 990000103 | LG056 | keep, receives 279 cases | 598 | 877 | 2,095,136 € | 3,585,094 € |
+| 990000104 | LG056 | close: 399 to 990000103 | 399 | 0 | 1,138,512 € | 0 € |
+
+Share of bed-day capacity used after the plan (capacity = 90 % occupancy): 990000101 99%, 990000102 85%, 990000103 78%, 990000104 65%, 990000105 94%.
+
+Gain by number of closures (best plan for each cap; closures forced by required LGs count):
+
+| Max closures | Closures | Worst-case gain | Units closed |
+|---|---|---|---|
+| 0 | 0 | 0 € |  |
+| 1 | 1 | 1,193,480 € | 990000102/LG011 |
+| 2 | 2 | 2,039,647 € | 990000102/LG011, 990000104/LG023 |
+| 3 | 3 | 2,900,641 € | 990000102/LG011, 990000104/LG023, 990000103/LG042 |
+| 4 | 4 | 3,635,731 € | 990000102/LG011, 990000104/LG023, 990000104/LG024, 990000103/LG042 |
+| 5 | 5 | 4,354,304 € | 990000102/LG011, 990000103/LG023, 990000104/LG023, 990000104/LG024, 990000103/LG042 |
+| 6 | 6 | 5,048,599 € | 990000102/LG011, 990000103/LG023, 990000104/LG023, 990000104/LG024, 990000103/LG039, 990000103/LG042 |
+| 7 | 7 | 5,661,475 € | 990000102/LG011, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000103/LG039, 990000103/LG042 |
+| 8 | 8 | 6,259,020 € | 990000102/LG011, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000103/LG039, 990000103/LG042 |
+| 9 | 9 | 6,711,079 € | 990000102/LG011, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000103/LG039, 990000103/LG042, 990000102/LG054 |
+| 10 | 10 | 7,014,572 € | 990000102/LG011, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000102/LG038, 990000103/LG039, 990000103/LG042, 990000102/LG054 |
+| 11 | 11 | 7,165,885 € | 990000102/LG011, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000102/LG038, 990000103/LG039, 990000103/LG042, 990000102/LG054, 990000104/LG056 |
+| 12 | 12 | 7,284,429 € | 990000102/LG011, 990000103/LG014, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000102/LG038, 990000103/LG039, 990000103/LG042, 990000102/LG054, 990000104/LG056 |
+| 13 | 13 | 7,313,442 € | 990000102/LG011, 990000103/LG014, 990000104/LG014, 990000103/LG023, 990000104/LG023, 990000103/LG024, 990000104/LG024, 990000102/LG038, 990000103/LG039, 990000103/LG042, 990000102/LG053, 990000102/LG054, 990000104/LG056 |
+
+## 4. Engine P: price dispersion
+
+113 of 120 products benchmarked (6 single-site, 1 flagged as unit errors). Recoverable at the internal P10 price: 8,152,516 € a year, 7.8% of benchmarked spend 104,671,617 €.
+
+| Product | Site | KoArtGr | Avg price | P10 | Recoverable |
+|---|---|---|---|---|---|
+| GTIN:2000000001166 | 990000105 | 5 | 3,361.58 | 2,684.79 | 1,212,123 € |
+| GTIN:2000000000022 | 990000103 | 5 | 3,076.22 | 2,660.57 | 557,385 € |
+| GTIN:2000000001166 | 990000101 | 5 | 3,179.31 | 2,684.79 | 440,118 € |
+| GTIN:2000000000442 | 990000104 | 5 | 1,945.27 | 1,721.14 | 356,368 € |
+| GTIN:2000000000329 | 990000103 | 5 | 1,285.89 | 987.64 | 308,690 € |
+| GTIN:2000000000862 | 990000101 | 5 | 2,026.45 | 1,847.37 | 303,361 € |
+| GTIN:2000000000626 | 990000104 | 5 | 1,300.69 | 1,091.66 | 258,781 € |
+| GTIN:2000000000503 | 990000104 | 5 | 854.68 | 604.51 | 257,666 € |
+| GTIN:2000000000084 | 990000105 | 5 | 1,351.24 | 1,149.31 | 242,320 € |
+| GTIN:2000000000688 | 990000105 | 5 | 1,025.30 | 834.26 | 238,994 € |
+
+Flagged for review (max/min site price above 5x, excluded from the total): GTIN:2000000000039
+
+
+===== src/vektor_alloc/sql/schema.sql =====
+-- Vektor-Alloc canonical schema v0.1 (DuckDB)
+--
+-- Two principles:
+--   1. No patient-level table exists anywhere. The smallest unit is an aggregate cell that the
+--      edge collector has already k-anonymised (k >= 5, with secondary suppression).
+--   2. Core tables are country-neutral; everything tied to KHVVG/KHAG lives in the ref_* cartridge.
+--
+-- Changes against the first draft, with the reason:
+--   * The service cube is annual (site x year x Leistungsgruppe), not monthly x DRG. At monthly DRG
+--     grain most cells fall below k=5 and the suppressed case mass is too large to use. DRG detail
+--     is kept annually with small cells rolled into '*OTHER*'; time series live in fact_site_quarter.
+--   * case_count is nullable: a suppressed cell keeps its row (the site provides the LG) but no numbers.
+--   * Vorhalte and rDRG weights are both stored, as effective weights (short/long stay and transfer
+--     adjustments applied per case at the edge, as in InEK's concept of 28.09.2026).
+--   * ICU is days (Verweildauer-Intensiv), not ventilation hours (Beatmungsstunden); both are kept.
+--   * Procurement lines carry units_per_uom so that box and piece prices can be compared.
+--   * No foreign-key constraints: DuckDB cannot update rows that are referenced, which blocks reloads.
+--     Referential integrity is checked by query instead.
+
+-- ============================================================
+-- 1. CORE
+-- ============================================================
+CREATE TABLE IF NOT EXISTS dim_site (
+    site_id         VARCHAR PRIMARY KEY,   -- DE: Standortnummer (9 digits)
+    site_name       VARCHAR,
+    group_id        VARCHAR NOT NULL,      -- client group (tenant) or operator of an external site
+    is_client       BOOLEAN NOT NULL,      -- TRUE: site of the client group, data from the edge collector
+    region_code     VARCHAR NOT NULL,      -- ISO 3166-2, e.g. DE-NI
+    beds_general    INTEGER,
+    beds_icu        INTEGER,
+    emergency_tier  VARCHAR,               -- G-BA Notfallstufe
+    data_source     VARCHAR NOT NULL,      -- EDGE_S21 | INEK_PUBLICATION | GBA_QB | SYNTHETIC
+    valid_from      DATE NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS fact_site_service_year (
+    site_id                VARCHAR NOT NULL,
+    data_year              INTEGER NOT NULL,   -- year of discharge
+    service_group_code     VARCHAR NOT NULL,   -- DE: LG001..LG065, LG999, *MISSING*, *INVALID*
+    care_setting           VARCHAR NOT NULL,   -- INPATIENT | HYBRID_DRG | EXCLUDED
+    case_count             BIGINT,             -- NULL when suppressed
+    valued_case_count      BIGINT,             -- cases with a valued DRG in the catalog
+    sum_vorhalte_br        DOUBLE,             -- sum of effective Vorhalte-Bewertungsrelationen
+    sum_rdrg_br            DOUBLE,             -- sum of effective rDRG-Bewertungsrelationen
+    sum_los_days           BIGINT,
+    sum_icu_days           DOUBLE,
+    sum_ventilation_hours  BIGINT,
+    is_suppressed          BOOLEAN NOT NULL,
+    source                 VARCHAR NOT NULL,
+    PRIMARY KEY (site_id, data_year, service_group_code, care_setting)
+);
+
+CREATE TABLE IF NOT EXISTS fact_site_service_drg_year (
+    site_id             VARCHAR NOT NULL,
+    data_year           INTEGER NOT NULL,
+    service_group_code  VARCHAR NOT NULL,
+    care_setting        VARCHAR NOT NULL,
+    drg_code            VARCHAR NOT NULL,      -- aG-DRG code or *OTHER* (cells below k rolled up)
+    case_count          BIGINT NOT NULL,
+    valued_case_count   BIGINT,
+    sum_vorhalte_br     DOUBLE,
+    sum_rdrg_br         DOUBLE,
+    sum_los_days        BIGINT,
+    source              VARCHAR NOT NULL,
+    PRIMARY KEY (site_id, data_year, service_group_code, care_setting, drg_code)
+);
+
+CREATE TABLE IF NOT EXISTS fact_site_quarter (
+    site_id          VARCHAR NOT NULL,
+    data_year        INTEGER NOT NULL,
+    period_quarter   DATE NOT NULL,            -- first day of the quarter
+    care_setting     VARCHAR NOT NULL,
+    case_count       BIGINT,
+    sum_vorhalte_br  DOUBLE,
+    sum_rdrg_br      DOUBLE,
+    is_suppressed    BOOLEAN NOT NULL,
+    source           VARCHAR NOT NULL,
+    PRIMARY KEY (site_id, period_quarter, care_setting)
+);
+
+CREATE TABLE IF NOT EXISTS fact_site_resources (
+    site_id                   VARCHAR NOT NULL,
+    data_year                 INTEGER NOT NULL,
+    service_group_code        VARCHAR NOT NULL,   -- or 'SITE_OVERHEAD'
+    physician_fte_specialist  DOUBLE,             -- Facharzt-VK (Arztqualifikation_Leistungsgruppen)
+    physician_fte_resident    DOUBLE,
+    nursing_fte_bedside       DOUBLE,
+    or_minutes_used           BIGINT,
+    cost_personnel_eur        DOUBLE,             -- InEK Kostenartengruppen 1-3
+    cost_pharma_eur           DOUBLE,             -- 4a + 4b
+    cost_implants_eur         DOUBLE,             -- 5
+    cost_med_supplies_eur     DOUBLE,             -- 6a + 6b
+    cost_ext_services_eur     DOUBLE,             -- 6c
+    cost_infra_eur            DOUBLE,             -- 7 + 8
+    PRIMARY KEY (site_id, data_year, service_group_code)
+);
+
+-- ============================================================
+-- 2. ENGINE P: B2B PROCUREMENT LEDGER (no patient data)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS fact_procurement_lines (
+    tx_id                VARCHAR PRIMARY KEY,
+    site_id              VARCHAR NOT NULL,
+    invoice_date         DATE NOT NULL,
+    vendor_id_hash       VARCHAR NOT NULL,
+    raw_sku_desc         VARCHAR NOT NULL,
+    std_product_code     VARCHAR,              -- GTIN / PZN / UDI-DI / eCl@ss after normalisation
+    inek_cost_group      VARCHAR NOT NULL,     -- '4a','4b','5','6a','6b','6c'
+    unit_of_measure      VARCHAR NOT NULL,     -- as invoiced: ST, PCK, KAR ...
+    units_per_uom        DOUBLE NOT NULL DEFAULT 1,  -- base units per invoiced unit (box of 10 -> 10)
+    quantity             DOUBLE NOT NULL,
+    net_unit_price_eur   DOUBLE NOT NULL,      -- per invoiced unit
+    contract_rebate_pct  DOUBLE
+);
+
+-- ============================================================
+-- 3. CARTRIDGE: GERMANY (KHVVG / KHAG)
+-- ============================================================
+CREATE TABLE IF NOT EXISTS ref_service_group (
+    service_group_code    VARCHAR PRIMARY KEY,  -- LG001..LG065 per § 21 spec of 27.11.2026
+    lg_name               VARCHAR NOT NULL,
+    is_active             BOOLEAN NOT NULL,     -- 61 active; LG003/016/047/065 'nicht belegt'
+    min_specialist_fte    DOUBLE,               -- Anlage 1 zu § 135e SGB V (not loaded yet)
+    required_related_lgs  VARCHAR[],
+    min_case_threshold    INTEGER               -- Mindestvorhaltezahl; none issued for 2027
+);
+
+CREATE TABLE IF NOT EXISTS ref_drg_weight (
+    catalog_version            VARCHAR NOT NULL,   -- e.g. 'aG-DRG 2027 HA'
+    drg_code                   VARCHAR NOT NULL,
+    mdc                        VARCHAR,
+    partition                  VARCHAR,
+    label                      VARCHAR,
+    br_ha                      DOUBLE,
+    vorhalte_br                DOUBLE,
+    rdrg_br                    DOUBLE,
+    mvwd                       DOUBLE,
+    ugvd_first_day             INTEGER,
+    ugvd_br_day                DOUBLE,
+    ugvd_vorhalte_br_day       DOUBLE,
+    ugvd_rdrg_br_day           DOUBLE,
+    ogvd_first_day             INTEGER,
+    ogvd_br_day                DOUBLE,
+    ogvd_vorhalte_br_day       DOUBLE,
+    ogvd_rdrg_br_day           DOUBLE,
+    transfer_br_day            DOUBLE,
+    transfer_vorhalte_br_day   DOUBLE,
+    transfer_rdrg_br_day       DOUBLE,
+    is_transfer_drg            BOOLEAN,
+    PRIMARY KEY (catalog_version, drg_code)
+);
+
+-- Leistungsgruppen assigned by the Land (§ 6a Abs. 6 KHG), with any Planfallzahl.
+CREATE TABLE IF NOT EXISTS ref_lg_assignment (
+    land                VARCHAR NOT NULL,
+    target_year         INTEGER NOT NULL,
+    site_id             VARCHAR NOT NULL,
+    service_group_code  VARCHAR NOT NULL,
+    assigned            BOOLEAN NOT NULL,
+    plan_cases          DOUBLE,              -- Planfallzahl; NULL if the Land set none
+    source              VARCHAR NOT NULL,
+    PRIMARY KEY (target_year, site_id, service_group_code)
+);
+
+-- Case number and Vorhalte case mix of sites outside the client group (§ 37 Abs. 2 KHG basis).
+-- Client sites are read from fact_site_service_year instead.
+CREATE TABLE IF NOT EXISTS ref_site_lg_basis (
+    land                VARCHAR NOT NULL,
+    data_year           INTEGER NOT NULL,
+    site_id             VARCHAR NOT NULL,
+    service_group_code  VARCHAR NOT NULL,
+    case_count          DOUBLE,
+    sum_vorhalte_br     DOUBLE,
+    source              VARCHAR NOT NULL,
+    PRIMARY KEY (data_year, site_id, service_group_code)
+);
+
+-- Vorhaltevolumen per Land and LG (InEK steps 1+2; 2024 case data for target years 2026-2029).
+CREATE TABLE IF NOT EXISTS ref_land_lg_volume (
+    land                 VARCHAR NOT NULL,
+    target_year          INTEGER NOT NULL,
+    service_group_code   VARCHAR NOT NULL,
+    vorhaltevolumen_br   DOUBLE NOT NULL,
+    basis_data_year      INTEGER NOT NULL,
+    source               VARCHAR NOT NULL,
+    PRIMARY KEY (land, target_year, service_group_code)
+);
+
+CREATE TABLE IF NOT EXISTS ref_land_base_rate (
+    land      VARCHAR NOT NULL,
+    year      INTEGER NOT NULL,
+    lbfw_eur  DOUBLE NOT NULL,
+    source    VARCHAR NOT NULL,
+    PRIMARY KEY (land, year)
+);
+
+
+===== src/vektor_alloc/edge/s21_fall_2026_2027.json =====
+{
+  "spec": "Datensatzbeschreibung § 21 KHEntgG, Fortschreibung vom 27.11.2026 (gilt ab Datenjahr 2026), Datei Fall",
+  "csv": {"delimiter": ";", "encoding": "utf-8"},
+  "fall_columns": {
+    "ik": "IK",
+    "site_id": "Entlassender-Standort",
+    "billing_area": "Entgeltbereich",
+    "case_key": "KH-internes-Kennzeichen",
+    "admission_ts": "Aufnahmedatum",
+    "admission_reason": "Aufnahmeanlass",
+    "discharge_ts": "Entlassungsdatum",
+    "discharge_reason": "Entlassungsgrund",
+    "ventilation_hours": "Beatmungsstunden",
+    "icu_days": "Verweildauer-Intensiv",
+    "service_group": "Leistungsgruppe"
+  },
+  "required_fall_fields": ["site_id", "billing_area", "case_key", "admission_ts", "discharge_ts", "service_group"],
+  "grouping_columns": {
+    "ik": "IK",
+    "case_key": "KH-internes-Kennzeichen",
+    "drg_code": "DRG"
+  },
+  "care_setting_by_billing_area": {
+    "DRG": "INPATIENT",
+    "HYB": "HYBRID_DRG",
+    "BWD": "EXCLUDED",
+    "BWH": "EXCLUDED",
+    "BGD": "EXCLUDED",
+    "BGH": "EXCLUDED"
+  },
+  "transfer_in_admission_reasons": ["V"],
+  "transfer_out_discharge_reason_prefixes": ["06"]
+}
+
+
+===== src/vektor_alloc/edge/collector.py =====
+"""Vektor-Alloc zero-PHI edge collector (v0.1).
+
+Runs inside the hospital network. Reads the § 21 KHEntgG case file (Datei Fall, specification
+of 27.11.2026), an optional case-level grouping export (KH-internes-Kennzeichen -> aG-DRG 2027,
+taken from the hospital's own grouper) and the cleaned InEK 2027 catalog. Writes aggregated,
+k-anonymised tables and an audit manifest. Case-level rows exist only in this process's
+in-memory database and are gone when it exits.
+
+Checks enforced before anything is written (otherwise the run stops with PrivacyCheckError):
+  * outputs contain only allow-listed columns and no value equal to any case key
+  * at most MAX_SITES distinct sites, all 9-digit Standortnummern
+  * every published cell covers at least k cases
+  * secondary suppression: inside every group whose total can be derived, the suppressed cells
+    add up to 0 or to at least k cases, so no small cell can be recovered by subtraction
+  * the DRG detail reconciles exactly to the published Leistungsgruppe totals
+
+Only the columns named in the mapping file are read. The manifest lists every other column of
+the input file as present but not read.
+
+Usage:
+  vektor-edge --fall Fall.csv --grouping grouping.csv --catalog aG-DRG_2027_HA.csv --out vektor_out --audit-csv
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import hashlib
+import io
+import json
+from datetime import datetime, timezone
+from importlib import resources
+from pathlib import Path
+
+import duckdb
+
+TOOL_VERSION = "0.1.0"
+SCHEMA_VERSION = "vektor-alloc-edge-v0.1"
+DEFAULT_K = 5
+MAX_SITES = 200
+SITE_PATTERN = "^[0-9]{9}$"
+DRG_PATTERN = "^[A-Z0-9][0-9]{2}[A-Z]$"
+
+OUTPUT_COLUMNS = {
+    "site_lg_year": [
+        "site_id", "data_year", "service_group_code", "care_setting", "case_count",
+        "valued_case_count", "sum_vorhalte_br", "sum_rdrg_br", "sum_los_days", "sum_icu_days",
+        "sum_ventilation_hours", "is_suppressed",
+    ],
+    "site_lg_drg_year": [
+        "site_id", "data_year", "service_group_code", "care_setting", "drg_code", "case_count",
+        "valued_case_count", "sum_vorhalte_br", "sum_rdrg_br", "sum_los_days",
+    ],
+    "site_quarter": [
+        "site_id", "data_year", "period_quarter", "care_setting", "case_count",
+        "sum_vorhalte_br", "sum_rdrg_br", "is_suppressed",
+    ],
+}
+
+# Grains compared in the manifest, to show why the published grain is annual.
+DIAGNOSTIC_GRAINS = {
+    "month x LG x DRG": "site_id, DATE_TRUNC('month', dis_date), service_group_code, drg_code, care_setting",
+    "year x LG x DRG": "site_id, YEAR(dis_date), service_group_code, drg_code, care_setting",
+    "year x LG": "site_id, YEAR(dis_date), service_group_code, care_setting",
+}
+
+
+class PrivacyCheckError(RuntimeError):
+    """An output would break a zero-PHI guarantee. Nothing has been written."""
+
+
+def _q(text) -> str:
+    """SQL string literal."""
+    return "'" + str(text).replace("'", "''") + "'"
+
+
+def _ident(name: str) -> str:
+    """SQL identifier."""
+    return '"' + name.replace('"', '""') + '"'
+
+
+def load_mapping(path: Path | None = None) -> dict:
+    if path is None:
+        text = resources.files(__package__).joinpath("s21_fall_2026_2027.json").read_text(encoding="utf-8")
+    else:
+        text = Path(path).read_text(encoding="utf-8")
+    return json.loads(text)
+
+
+def service_group_codes() -> list[str]:
+    """LG001..LG065 as listed in the § 21 specification (inactive codes included)."""
+    text = resources.files("vektor_alloc").joinpath("data/lg_catalog_2026_2027.csv").read_text(encoding="utf-8")
+    return [row["service_group_code"] for row in csv.DictReader(io.StringIO(text))]
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 16), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _csv_source(path: Path, options: dict) -> str:
+    return (
+        f"read_csv({_q(Path(path).as_posix())}, delim={_q(options['delimiter'])}, header=true, "
+        f"all_varchar=true, encoding={_q(options['encoding'])})"
+    )
+
+
+def _columns(con, relation: str) -> list[str]:
+    return [d[0] for d in con.execute(f"SELECT * FROM {relation} LIMIT 0").description]
+
+
+def _suppression(table: str, group_cols: list[str], order_cols: list[str], k: int) -> str:
+    """Primary suppression (n < k) plus secondary suppression of the next-smallest cell.
+
+    Cells are ranked by size inside each group. Primary cells are always the smallest, so if
+    their sum is between 1 and k-1 the next cell up (which has n >= k) is suppressed as well.
+    """
+    group = ", ".join(group_cols)
+    order = ", ".join(order_cols)
+    return f"""
+        SELECT *, (n < {k}) OR (p_sum > 0 AND p_sum < {k} AND rn = p_cnt + 1) AS suppressed
+        FROM (
+            SELECT *,
+                ROW_NUMBER() OVER (PARTITION BY {group} ORDER BY n, {order}) AS rn,
+                SUM(CASE WHEN n < {k} THEN 1 ELSE 0 END) OVER (PARTITION BY {group}) AS p_cnt,
+                SUM(CASE WHEN n < {k} THEN n ELSE 0 END) OVER (PARTITION BY {group}) AS p_sum
+            FROM {table}
+        )"""
+
+
+def _effective_weight_sql(part: str) -> str:
+    """Effective weight per case; mirrors vektor_alloc.catalog.effective_weights."""
+    return f"""CASE WHEN k.drg_code IS NULL OR c.care_setting <> 'INPATIENT' THEN NULL ELSE
+            k.{part}
+            + CASE WHEN k.ogvd_first IS NOT NULL AND c.los >= k.ogvd_first
+                   THEN (c.los - k.ogvd_first + 1) * k.ogvd_{part} ELSE 0 END
+            - CASE WHEN c.is_transfer THEN
+                     CASE WHEN NOT k.is_transfer_drg AND k.tr_{part} IS NOT NULL AND k.mvwd IS NOT NULL
+                               AND c.los < FLOOR(k.mvwd + 0.5)
+                          THEN (FLOOR(k.mvwd + 0.5) - c.los) * k.tr_{part} ELSE 0 END
+                   ELSE CASE WHEN k.ugvd_first IS NOT NULL AND c.los <= k.ugvd_first
+                             THEN (k.ugvd_first - c.los + 1) * k.ugvd_{part} ELSE 0 END
+              END
+        END"""
+
+
+def _stage_cases(con, mapping: dict, fall_csv: Path, grouping_csv: Path | None, catalog_csv: Path | None) -> dict:
+    options = mapping["csv"]
+    fall_src = _csv_source(fall_csv, options)
+    header = _columns(con, fall_src)
+    present = set(header)
+    columns = mapping["fall_columns"]
+    missing = [columns[f] for f in mapping["required_fall_fields"] if columns[f] not in present]
+    if missing:
+        raise ValueError(
+            f"{fall_csv.name} lacks required columns {missing}. Check that the file follows the "
+            f"specification named in the mapping: {mapping['spec']}"
+        )
+
+    def fcol(field: str) -> str:
+        name = columns.get(field)
+        return f"TRIM(f.{_ident(name)})" if name in present else "NULL"
+
+    con.execute(f"""
+        CREATE TEMP TABLE cases AS
+        SELECT
+            COALESCE({fcol('ik')}, '') AS ik,
+            {fcol('site_id')} AS site_id,
+            UPPER({fcol('billing_area')}) AS billing_area,
+            {fcol('case_key')} AS case_key,
+            CAST(TRY_STRPTIME(SUBSTR({fcol('admission_ts')}, 1, 8), '%Y%m%d') AS DATE) AS adm_date,
+            CAST(TRY_STRPTIME(SUBSTR({fcol('discharge_ts')}, 1, 8), '%Y%m%d') AS DATE) AS dis_date,
+            UPPER(COALESCE({fcol('admission_reason')}, '')) AS adm_reason,
+            COALESCE({fcol('discharge_reason')}, '') AS dis_reason,
+            COALESCE(TRY_CAST({fcol('ventilation_hours')} AS BIGINT), 0) AS vent_hours,
+            COALESCE(TRY_CAST(REPLACE({fcol('icu_days')}, ',', '.') AS DOUBLE), 0.0) AS icu_days,
+            UPPER(COALESCE({fcol('service_group')}, '')) AS lg_raw
+        FROM {fall_src} f
+    """)
+
+    care_case = "CASE billing_area " + " ".join(
+        f"WHEN {_q(area)} THEN {_q(setting)}" for area, setting in mapping["care_setting_by_billing_area"].items()
+    ) + " END"
+    transfer_in = ", ".join(_q(v) for v in mapping["transfer_in_admission_reasons"]) or "''"
+    transfer_out = " OR ".join(
+        f"starts_with(dis_reason, {_q(p)})" for p in mapping["transfer_out_discharge_reason_prefixes"]
+    ) or "FALSE"
+    lg_codes = ", ".join(_q(c) for c in service_group_codes() + ["LG999"])
+    con.execute(f"""
+        CREATE TEMP TABLE cases_typed AS
+        SELECT *,
+            {care_case} AS care_setting,
+            GREATEST(DATE_DIFF('day', adm_date, dis_date), 1) AS los,
+            (adm_reason IN ({transfer_in}) OR {transfer_out}) AS is_transfer,
+            CASE WHEN lg_raw IN ({lg_codes}) THEN lg_raw
+                 WHEN lg_raw = '' THEN '*MISSING*'
+                 ELSE '*INVALID*' END AS service_group_code,
+            (site_id IS NOT NULL AND regexp_full_match(site_id, '{SITE_PATTERN}')
+             AND case_key IS NOT NULL AND case_key <> ''
+             AND adm_date IS NOT NULL AND dis_date IS NOT NULL AND dis_date >= adm_date) AS is_valid
+        FROM cases
+    """)
+
+    grouping_info = None
+    if grouping_csv is not None:
+        g_src = _csv_source(grouping_csv, options)
+        g_header = _columns(con, g_src)
+        g_cols = mapping["grouping_columns"]
+        for field in ("case_key", "drg_code"):
+            if g_cols[field] not in g_header:
+                raise ValueError(f"{grouping_csv.name} lacks column {g_cols[field]!r}")
+        g_ik = f"TRIM(g.{_ident(g_cols['ik'])})" if g_cols.get("ik") in g_header else "''"
+        con.execute(f"""
+            CREATE TEMP TABLE grouping_raw AS
+            SELECT COALESCE({g_ik}, '') AS ik,
+                   TRIM(g.{_ident(g_cols['case_key'])}) AS case_key,
+                   UPPER(TRIM(g.{_ident(g_cols['drg_code'])})) AS drg_raw
+            FROM {g_src} g
+        """)
+        con.execute("""
+            CREATE TEMP TABLE grouping AS
+            SELECT ik, case_key, drg_raw FROM grouping_raw
+            QUALIFY ROW_NUMBER() OVER (PARTITION BY ik, case_key ORDER BY drg_raw) = 1
+        """)
+        use_ik = columns.get("ik") in present and g_cols.get("ik") in g_header
+        join = "g.case_key = c.case_key" + (" AND g.ik = c.ik" if use_ik else "")
+        drg_expr = (
+            "CASE WHEN g.drg_raw IS NULL OR g.drg_raw = '' THEN '*UNGROUPED*' "
+            f"WHEN regexp_full_match(g.drg_raw, '{DRG_PATTERN}') THEN g.drg_raw ELSE '*INVALID*' END"
+        )
+        source = f"cases_typed c LEFT JOIN grouping g ON {join}"
+        raw_rows, dedup_rows = con.execute(
+            "SELECT (SELECT COUNT(*) FROM grouping_raw), (SELECT COUNT(*) FROM grouping)"
+        ).fetchone()
+        grouping_info = {
+            "rows_read": raw_rows,
+            "duplicate_keys_dropped": raw_rows - dedup_rows,
+            "columns_read": [g_cols[f] for f in ("ik", "case_key", "drg_code") if g_cols.get(f) in g_header],
+            "joined_on": "IK + KH-internes-Kennzeichen" if use_ik else "KH-internes-Kennzeichen",
+        }
+    else:
+        drg_expr = "'*UNGROUPED*'"
+        source = "cases_typed c"
+
+    con.execute(f"""
+        CREATE TEMP TABLE case_drg AS
+        SELECT c.*, {drg_expr} AS drg_code
+        FROM {source}
+        WHERE c.is_valid AND c.care_setting IS NOT NULL
+    """)
+
+    catalog_info = None
+    if catalog_csv is not None:
+        con.execute(f"""
+            CREATE TEMP TABLE catalog AS
+            SELECT drg_code,
+                CAST(vorhalte_br AS DOUBLE) AS vbr,
+                CAST(rdrg_br AS DOUBLE) AS rdrg,
+                TRY_CAST(mvwd AS DOUBLE) AS mvwd,
+                TRY_CAST(ugvd_first_day AS INTEGER) AS ugvd_first,
+                COALESCE(TRY_CAST(ugvd_vorhalte_br_day AS DOUBLE), 0) AS ugvd_vbr,
+                COALESCE(TRY_CAST(ugvd_rdrg_br_day AS DOUBLE), 0) AS ugvd_rdrg,
+                TRY_CAST(ogvd_first_day AS INTEGER) AS ogvd_first,
+                COALESCE(TRY_CAST(ogvd_vorhalte_br_day AS DOUBLE), 0) AS ogvd_vbr,
+                COALESCE(TRY_CAST(ogvd_rdrg_br_day AS DOUBLE), 0) AS ogvd_rdrg,
+                TRY_CAST(transfer_vorhalte_br_day AS DOUBLE) AS tr_vbr,
+                TRY_CAST(transfer_rdrg_br_day AS DOUBLE) AS tr_rdrg,
+                COALESCE(LOWER(is_transfer_drg) = 'true', FALSE) AS is_transfer_drg
+            FROM read_csv({_q(catalog_csv.as_posix())}, delim=',', header=true, all_varchar=true)
+            WHERE vorhalte_br IS NOT NULL AND vorhalte_br <> ''
+        """)
+        con.execute(f"""
+            CREATE TEMP TABLE case_weights AS
+            SELECT c.site_id, c.dis_date, c.care_setting, c.service_group_code, c.drg_code, c.los,
+                   c.icu_days, c.vent_hours,
+                   (k.drg_code IS NOT NULL AND c.care_setting = 'INPATIENT') AS is_valued,
+                   {_effective_weight_sql('vbr')} AS vbr_eff,
+                   {_effective_weight_sql('rdrg')} AS rdrg_eff
+            FROM case_drg c LEFT JOIN catalog k ON k.drg_code = c.drg_code
+        """)
+        catalog_info = {
+            "file": catalog_csv.name,
+            "sha256": sha256_file(catalog_csv),
+            "drg_count": con.execute("SELECT COUNT(*) FROM catalog").fetchone()[0],
+        }
+    else:
+        con.execute("""
+            CREATE TEMP TABLE case_weights AS
+            SELECT site_id, dis_date, care_setting, service_group_code, drg_code, los, icu_days, vent_hours,
+                   CAST(NULL AS BOOLEAN) AS is_valued,
+                   CAST(NULL AS DOUBLE) AS vbr_eff, CAST(NULL AS DOUBLE) AS rdrg_eff
+            FROM case_drg
+        """)
+
+    read_cols = sorted(columns[f] for f in columns if columns[f] in present)
+    rows_read, invalid, out_of_scope, aggregated = con.execute("""
+        SELECT COUNT(*),
+               COUNT(*) FILTER (WHERE NOT is_valid),
+               COUNT(*) FILTER (WHERE is_valid AND care_setting IS NULL),
+               COUNT(*) FILTER (WHERE is_valid AND care_setting IS NOT NULL)
+        FROM cases_typed
+    """).fetchone()
+    ungrouped, invalid_drg, valued = con.execute("""
+        SELECT COUNT(*) FILTER (WHERE drg_code = '*UNGROUPED*'),
+               COUNT(*) FILTER (WHERE drg_code = '*INVALID*'),
+               COUNT(*) FILTER (WHERE is_valued)
+        FROM case_weights
+    """).fetchone()
+    lg_missing, lg_invalid, lg_999 = con.execute("""
+        SELECT COUNT(*) FILTER (WHERE service_group_code = '*MISSING*'),
+               COUNT(*) FILTER (WHERE service_group_code = '*INVALID*'),
+               COUNT(*) FILTER (WHERE service_group_code = 'LG999')
+        FROM case_weights
+    """).fetchone()
+    first, last = con.execute("SELECT MIN(dis_date), MAX(dis_date) FROM case_weights").fetchone()
+    by_setting = dict(con.execute("SELECT care_setting, COUNT(*) FROM case_weights GROUP BY 1 ORDER BY 1").fetchall())
+
+    return {
+        "fall": {
+            "file": fall_csv.name,
+            "columns_read": read_cols,
+            "columns_present_not_read": [c for c in header if c not in set(read_cols)],
+        },
+        "grouping": grouping_info,
+        "catalog": catalog_info,
+        "row_accounting": {
+            "rows_read": rows_read,
+            "rows_invalid": invalid,
+            "rows_out_of_scope_billing_area": out_of_scope,
+            "rows_aggregated": aggregated,
+            "rows_by_care_setting": by_setting,
+            "discharge_month_first": first.strftime("%Y-%m") if first else None,
+            "discharge_month_last": last.strftime("%Y-%m") if last else None,
+        },
+        "coverage": {
+            "drg_ungrouped": ungrouped,
+            "drg_invalid": invalid_drg,
+            "inpatient_valued_by_catalog": valued if catalog_csv is not None else None,
+            "lg_missing": lg_missing,
+            "lg_invalid": lg_invalid,
+            "lg_999_incomplete_coding": lg_999,
+        },
+    }
+
+
+def _aggregate(con, k: int, has_catalog: bool) -> None:
+    valued = "COUNT(*) FILTER (WHERE is_valued)" if has_catalog else "CAST(NULL AS BIGINT)"
+    con.execute(f"""
+        CREATE TEMP TABLE agg_lg AS
+        SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year, service_group_code, care_setting,
+               COUNT(*) AS n, {valued} AS n_valued,
+               SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg,
+               CAST(SUM(los) AS BIGINT) AS sum_los, SUM(icu_days) AS sum_icu,
+               CAST(SUM(vent_hours) AS BIGINT) AS sum_vent
+        FROM case_weights GROUP BY ALL
+    """)
+    con.execute(
+        "CREATE TEMP TABLE lg_flagged AS "
+        + _suppression("agg_lg", ["site_id", "data_year", "care_setting"], ["service_group_code"], k)
+    )
+    con.execute("""
+        CREATE TEMP TABLE out_site_lg_year AS
+        SELECT site_id, data_year, service_group_code, care_setting,
+            CASE WHEN suppressed THEN NULL ELSE n END AS case_count,
+            CASE WHEN suppressed THEN NULL ELSE n_valued END AS valued_case_count,
+            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_vbr, 4) END AS sum_vorhalte_br,
+            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_rdrg, 4) END AS sum_rdrg_br,
+            CASE WHEN suppressed THEN NULL ELSE sum_los END AS sum_los_days,
+            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_icu, 2) END AS sum_icu_days,
+            CASE WHEN suppressed THEN NULL ELSE sum_vent END AS sum_ventilation_hours,
+            suppressed AS is_suppressed
+        FROM lg_flagged
+        ORDER BY site_id, data_year, service_group_code, care_setting
+    """)
+
+    con.execute(f"""
+        CREATE TEMP TABLE agg_drg AS
+        SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year, service_group_code, care_setting, drg_code,
+               COUNT(*) AS n, {valued} AS n_valued, SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg,
+               CAST(SUM(los) AS BIGINT) AS sum_los
+        FROM case_weights GROUP BY ALL
+    """)
+    con.execute(
+        "CREATE TEMP TABLE drg_flagged AS "
+        + _suppression(
+            "agg_drg", ["site_id", "data_year", "service_group_code", "care_setting"], ["drg_code"], k
+        )
+    )
+    con.execute("""
+        CREATE TEMP TABLE out_site_lg_drg_year AS
+        WITH rolled AS (
+            SELECT site_id, data_year, service_group_code, care_setting,
+                   CASE WHEN suppressed THEN '*OTHER*' ELSE drg_code END AS drg_code,
+                   CAST(SUM(n) AS BIGINT) AS n, CAST(SUM(n_valued) AS BIGINT) AS n_valued,
+                   SUM(sum_vbr) AS sum_vbr, SUM(sum_rdrg) AS sum_rdrg, CAST(SUM(sum_los) AS BIGINT) AS sum_los
+            FROM drg_flagged GROUP BY ALL
+        )
+        SELECT r.site_id, r.data_year, r.service_group_code, r.care_setting, r.drg_code,
+               r.n AS case_count, r.n_valued AS valued_case_count,
+               ROUND(r.sum_vbr, 4) AS sum_vorhalte_br, ROUND(r.sum_rdrg, 4) AS sum_rdrg_br,
+               r.sum_los AS sum_los_days
+        FROM rolled r
+        JOIN lg_flagged l USING (site_id, data_year, service_group_code, care_setting)
+        WHERE NOT l.suppressed
+        ORDER BY r.site_id, r.data_year, r.service_group_code, r.care_setting, r.drg_code
+    """)
+
+    con.execute("""
+        CREATE TEMP TABLE agg_q AS
+        SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year,
+               CAST(DATE_TRUNC('quarter', dis_date) AS DATE) AS period_quarter, care_setting,
+               COUNT(*) AS n, SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg
+        FROM case_weights GROUP BY ALL
+    """)
+    con.execute(
+        "CREATE TEMP TABLE q_flagged AS "
+        + _suppression("agg_q", ["site_id", "data_year", "care_setting"], ["period_quarter"], k)
+    )
+    con.execute("""
+        CREATE TEMP TABLE out_site_quarter AS
+        SELECT site_id, data_year, period_quarter, care_setting,
+            CASE WHEN suppressed THEN NULL ELSE n END AS case_count,
+            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_vbr, 4) END AS sum_vorhalte_br,
+            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_rdrg, 4) END AS sum_rdrg_br,
+            suppressed AS is_suppressed
+        FROM q_flagged
+        ORDER BY site_id, period_quarter, care_setting
+    """)
+
+
+def _privacy_checks(con, k: int) -> dict:
+    problems = []
+    for name, allowed in OUTPUT_COLUMNS.items():
+        actual = _columns(con, f"out_{name}")
+        if actual != allowed:
+            problems.append(f"{name}: columns {actual} differ from the allow-list")
+
+    sites, bad_sites = con.execute(f"""
+        SELECT COUNT(DISTINCT site_id),
+               COUNT(*) FILTER (WHERE NOT regexp_full_match(site_id, '{SITE_PATTERN}'))
+        FROM out_site_lg_year
+    """).fetchone()
+    if sites > MAX_SITES:
+        problems.append(f"{sites} distinct sites exceed the limit of {MAX_SITES}; check the site column mapping")
+    if bad_sites:
+        problems.append(f"{bad_sites} rows have a site id that is not a 9-digit Standortnummer")
+
+    smallest = {}
+    for name, where in (("site_lg_year", "NOT is_suppressed"), ("site_lg_drg_year", "TRUE"),
+                        ("site_quarter", "NOT is_suppressed")):
+        value = con.execute(f"SELECT MIN(case_count) FROM out_{name} WHERE {where}").fetchone()[0]
+        smallest[name] = value
+        if value is not None and value < k:
+            problems.append(f"{name}: a published cell has {value} cases, below k={k}")
+
+    for table, group in (("lg_flagged", "site_id, data_year, care_setting"),
+                         ("drg_flagged", "site_id, data_year, service_group_code, care_setting"),
+                         ("q_flagged", "site_id, data_year, care_setting")):
+        exposed = con.execute(f"""
+            SELECT COUNT(*) FROM (
+                SELECT {group}, SUM(CASE WHEN suppressed THEN n ELSE 0 END) AS s, SUM(n) AS total
+                FROM {table} GROUP BY ALL
+            ) WHERE s > 0 AND s < {k} AND total >= {k}
+        """).fetchone()[0]
+        if exposed:
+            problems.append(f"{table}: {exposed} groups would expose suppressed cells by subtraction")
+
+    unreconciled = con.execute("""
+        SELECT COUNT(*) FROM out_site_lg_year l
+        LEFT JOIN (
+            SELECT site_id, data_year, service_group_code, care_setting, SUM(case_count) AS n
+            FROM out_site_lg_drg_year GROUP BY ALL
+        ) d USING (site_id, data_year, service_group_code, care_setting)
+        WHERE NOT l.is_suppressed AND (d.n IS NULL OR d.n <> l.case_count)
+    """).fetchone()[0]
+    if unreconciled:
+        problems.append(f"{unreconciled} published LG cells do not reconcile with their DRG detail")
+
+    leaked = con.execute("""
+        SELECT COUNT(*) FROM (SELECT DISTINCT case_key FROM cases_typed) c
+        WHERE c.case_key IN (
+            SELECT site_id FROM out_site_lg_year
+            UNION SELECT service_group_code FROM out_site_lg_year
+            UNION SELECT drg_code FROM out_site_lg_drg_year
+        )
+    """).fetchone()[0]
+    if leaked:
+        problems.append(f"{leaked} case keys appear as values in the output")
+
+    if problems:
+        raise PrivacyCheckError("; ".join(problems))
+
+    suppressed_cases, total_cases = con.execute(
+        "SELECT SUM(n) FILTER (WHERE suppressed), SUM(n) FROM lg_flagged"
+    ).fetchone()
+    return {
+        "k_threshold": k,
+        "distinct_sites": sites,
+        "max_sites_allowed": MAX_SITES,
+        "smallest_published_cell": smallest,
+        "secondary_suppression": "passed",
+        "drg_detail_reconciles_to_lg_totals": "passed",
+        "case_keys_in_output": 0,
+        "share_of_cases_in_suppressed_lg_cells": round((suppressed_cases or 0) / total_cases, 4) if total_cases else None,
+    }
+
+
+def _grain_diagnostics(con, k: int) -> dict:
+    result = {}
+    for label, keys in DIAGNOSTIC_GRAINS.items():
+        cells, small, cases, small_cases = con.execute(f"""
+            SELECT COUNT(*), COUNT(*) FILTER (WHERE n < {k}), SUM(n), SUM(n) FILTER (WHERE n < {k})
+            FROM (SELECT COUNT(*) AS n FROM case_weights GROUP BY {keys})
+        """).fetchone()
+        result[label] = {
+            "cells": cells,
+            "cells_below_k": round(small / cells, 4) if cells else None,
+            "cases_in_cells_below_k": round((small_cases or 0) / cases, 4) if cases else None,
+        }
+    return result
+
+
+def _write_outputs(con, out_dir: Path, audit_csv: bool) -> dict:
+    written = {}
+    for name, columns in OUTPUT_COLUMNS.items():
+        parquet = out_dir / f"{name}.parquet"
+        con.execute(f"COPY out_{name} TO {_q(parquet.as_posix())} (FORMAT PARQUET)")
+        entry = {
+            "file": parquet.name,
+            "rows": con.execute(f"SELECT COUNT(*) FROM out_{name}").fetchone()[0],
+            "sha256": sha256_file(parquet),
+        }
+        if "is_suppressed" in columns:
+            entry["suppressed_rows"] = con.execute(
+                f"SELECT COUNT(*) FROM out_{name} WHERE is_suppressed"
+            ).fetchone()[0]
+        if audit_csv:
+            csv_path = out_dir / f"{name}.csv"
+            con.execute(f"COPY out_{name} TO {_q(csv_path.as_posix())} (HEADER, DELIMITER ';')")
+            entry["audit_csv"] = csv_path.name
+            entry["audit_csv_sha256"] = sha256_file(csv_path)
+        written[name] = entry
+    return written
+
+
+def run_collector(
+    fall_csv: Path,
+    out_dir: Path,
+    grouping_csv: Path | None = None,
+    catalog_csv: Path | None = None,
+    mapping_path: Path | None = None,
+    k: int = DEFAULT_K,
+    audit_csv: bool = False,
+) -> dict:
+    """Aggregate one § 21 case file into k-anonymised tables. Returns the manifest."""
+    if k < 2:
+        raise ValueError("k must be at least 2")
+    mapping = load_mapping(mapping_path)
+    out_dir = Path(out_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect(":memory:")
+    try:
+        inputs = _stage_cases(
+            con, mapping, Path(fall_csv),
+            Path(grouping_csv) if grouping_csv else None,
+            Path(catalog_csv) if catalog_csv else None,
+        )
+        _aggregate(con, k, has_catalog=catalog_csv is not None)
+        checks = _privacy_checks(con, k)
+        diagnostics = _grain_diagnostics(con, k)
+        outputs = _write_outputs(con, out_dir, audit_csv)
+    finally:
+        con.close()
+
+    manifest = {
+        "tool": "vektor-alloc edge collector",
+        "tool_version": TOOL_VERSION,
+        "schema_version": SCHEMA_VERSION,
+        "generated_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "input_specification": mapping["spec"],
+        "inputs": {k_: v for k_, v in inputs.items() if k_ in ("fall", "grouping", "catalog")},
+        "row_accounting": inputs["row_accounting"],
+        "coverage": inputs["coverage"],
+        "privacy_checks": checks,
+        "grain_diagnostics": diagnostics,
+        "outputs": outputs,
+    }
+    (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
+    return manifest
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="vektor-edge",
+        description="Zero-PHI edge collector: § 21 KHEntgG Datei Fall -> k-anonymised aggregates",
+    )
+    parser.add_argument("--fall", type=Path, required=True, help="§ 21 Datei Fall (semicolon-separated, UTF-8)")
+    parser.add_argument("--grouping", type=Path, help="case-level grouper export: IK;KH-internes-Kennzeichen;DRG")
+    parser.add_argument("--catalog", type=Path, help="cleaned InEK catalog CSV (vektor-catalog output)")
+    parser.add_argument("--mapping", type=Path, help="column mapping JSON (default: § 21 spec of 27.11.2026)")
+    parser.add_argument("--out", type=Path, default=Path("vektor_out"), help="output folder")
+    parser.add_argument("--k", type=int, default=DEFAULT_K, help=f"minimum cases per published cell (default {DEFAULT_K})")
+    parser.add_argument("--audit-csv", action="store_true", help="also write each output as CSV for review")
+    args = parser.parse_args(argv)
+
+    manifest = run_collector(
+        args.fall, args.out, args.grouping, args.catalog, args.mapping, args.k, args.audit_csv
+    )
+    acc = manifest["row_accounting"]
+    print(f"read {acc['rows_read']} rows, aggregated {acc['rows_aggregated']}, invalid {acc['rows_invalid']}")
+    for name, entry in manifest["outputs"].items():
+        print(f"  {entry['file']}: {entry['rows']} rows  sha256 {entry['sha256'][:16]}...")
+    print(f"manifest: {Path(args.out) / 'manifest.json'}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+===== src/vektor_alloc/catalog.py =====
+"""InEK aG-DRG 2027 catalog import and the per-case effective-weight rules.
+
+Two InEK workbooks are joined on the DRG code (sheet 'Hauptabteilungen' in both):
+
+* Fallpauschalenkatalog 2027: full weight, mean length of stay, LOS thresholds, transfer flags.
+* Zerlegter Fallpauschalenkatalog 2027: the same weights split into Vorhalte- and
+  rDRG-Bewertungsrelationen, including the per-day deductions and supplements.
+
+The effective weight of a case follows InEK's concept of 28.09.2026: inlier weight plus
+deductions for short stays or transfers, or supplements for long stays. Day counting follows
+the FPV rules:
+
+* short stay (not transferred): deduction days = first day with deduction - LOS + 1
+* long stay: supplement days = LOS - first day with supplement + 1
+* transfer (in with Aufnahmeanlass 'V' or out with Entlassungsgrund 06x), unless the DRG is a
+  Verlegungsfallpauschale: deduction days = round_half_up(mean LOS) - LOS, if positive.
+  Transferred cases get the transfer deduction instead of the short-stay deduction.
+
+Belegabteilungen weights are not imported yet: v0.1 values every case with Hauptabteilung weights.
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import math
+import re
+import statistics
+from pathlib import Path
+
+DRG_RE = re.compile(r"^[A-Z0-9][0-9]{2}[A-Z]$")
+
+CATALOG_COLUMNS = [
+    "drg_code", "mdc", "partition", "label",
+    "br_ha", "vorhalte_br", "rdrg_br", "mvwd",
+    "ugvd_first_day", "ugvd_br_day", "ugvd_vorhalte_br_day", "ugvd_rdrg_br_day",
+    "ogvd_first_day", "ogvd_br_day", "ogvd_vorhalte_br_day", "ogvd_rdrg_br_day",
+    "transfer_br_day", "transfer_vorhalte_br_day", "transfer_rdrg_br_day",
+    "is_transfer_drg",
+]
+_INT_COLUMNS = {"ugvd_first_day", "ogvd_first_day"}
+_TEXT_COLUMNS = {"drg_code", "mdc", "partition", "label"}
+
+# Rounding tolerance: full weights carry 3 decimals, split weights 4.
+SPLIT_TOLERANCE = 0.0011
+
+
+def _text(value) -> str:
+    return "" if value is None else str(value).strip()
+
+
+def _num(value) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    text = str(value).strip().replace(",", ".")
+    if text in {"", "-", "–"}:
+        return None
+    return float(text)
+
+
+def _int(value) -> int | None:
+    number = _num(value)
+    return None if number is None else int(round(number))
+
+
+def _sheet_rows(path: Path, sheet: str) -> list[tuple]:
+    from openpyxl import load_workbook
+
+    workbook = load_workbook(str(path), read_only=True, data_only=True)
+    try:
+        return list(workbook[sheet].iter_rows(values_only=True))
+    finally:
+        workbook.close()
+
+
+def read_full_catalog(path: Path) -> dict[str, dict]:
+    """Fallpauschalenkatalog 2027, sheet Hauptabteilungen (columns 1-12 of the printed catalog)."""
+    entries: dict[str, dict] = {}
+    for row in _sheet_rows(path, "Hauptabteilungen"):
+        code = _text(row[0])
+        if not DRG_RE.match(code):
+            continue  # title, header, numbering and MDC heading rows
+        entries[code] = {
+            "partition": _text(row[1]),
+            "label": _text(row[2]),
+            "br_ha": _num(row[3]),
+            "mvwd": _num(row[5]),
+            "ugvd_first_day": _int(row[6]),
+            "ugvd_br_day": _num(row[7]),
+            "ogvd_first_day": _int(row[8]),
+            "ogvd_br_day": _num(row[9]),
+            "transfer_br_day": _num(row[10]),
+            "is_transfer_drg": _text(row[11]).lower() == "x",
+        }
+    return entries
+
+
+def read_split_catalog(path: Path) -> dict[str, dict]:
+    """Zerlegter Fallpauschalenkatalog 2027, sheet Hauptabteilungen."""
+    entries: dict[str, dict] = {}
+    for row in _sheet_rows(path, "Hauptabteilungen"):
+        code = _text(row[1]) if len(row) > 1 else ""
+        if not DRG_RE.match(code):
+            continue
+        entries[code] = {
+            "mdc": _text(row[0]),
+            "vorhalte_br": _num(row[4]),
+            "rdrg_br": _num(row[5]),
+            "ugvd_vorhalte_br_day": _num(row[8]),
+            "ugvd_rdrg_br_day": _num(row[9]),
+            "ogvd_vorhalte_br_day": _num(row[10]),
+            "ogvd_rdrg_br_day": _num(row[11]),
+            "transfer_vorhalte_br_day": _num(row[12]),
+            "transfer_rdrg_br_day": _num(row[13]),
+        }
+    return entries
+
+
+def _delta(total: float | None, part_a: float | None, part_b: float | None) -> float | None:
+    if total is None and part_a is None and part_b is None:
+        return None
+    return (part_a or 0.0) + (part_b or 0.0) - (total or 0.0)
+
+
+def build_catalog(full_path: Path, split_path: Path) -> tuple[list[dict], dict]:
+    """Join both workbooks. Returns the joined rows and an integrity report."""
+    full = read_full_catalog(full_path)
+    split = read_split_catalog(split_path)
+    rows = []
+    worst = {"inlier": 0.0, "ugvd_day": 0.0, "ogvd_day": 0.0, "transfer_day": 0.0}
+    violations = []
+    for code in sorted(full.keys() & split.keys()):
+        row = {"drg_code": code, **full[code], **split[code]}
+        if row["vorhalte_br"] is None or row["rdrg_br"] is None or row["br_ha"] is None:
+            continue
+        checks = {
+            "inlier": _delta(row["br_ha"], row["vorhalte_br"], row["rdrg_br"]),
+            "ugvd_day": _delta(row["ugvd_br_day"], row["ugvd_vorhalte_br_day"], row["ugvd_rdrg_br_day"]),
+            "ogvd_day": _delta(row["ogvd_br_day"], row["ogvd_vorhalte_br_day"], row["ogvd_rdrg_br_day"]),
+            "transfer_day": _delta(row["transfer_br_day"], row["transfer_vorhalte_br_day"], row["transfer_rdrg_br_day"]),
+        }
+        for name, value in checks.items():
+            if value is None:
+                continue
+            worst[name] = max(worst[name], abs(value))
+            if abs(value) > SPLIT_TOLERANCE:
+                violations.append((code, name, round(value, 4)))
+        rows.append(row)
+
+    shares = [r["vorhalte_br"] / r["br_ha"] for r in rows if r["br_ha"]]
+    report = {
+        "drgs_full": len(full),
+        "drgs_split": len(split),
+        "drgs_joined": len(rows),
+        "only_in_full": sorted(full.keys() - split.keys()),
+        "only_in_split": sorted(split.keys() - full.keys()),
+        "max_abs_split_delta": {k: round(v, 5) for k, v in worst.items()},
+        "split_violations": violations,
+        "vorhalte_share_of_weight": {
+            "median": round(statistics.median(shares), 4) if shares else None,
+            "p10": round(statistics.quantiles(shares, n=10)[0], 4) if len(shares) > 10 else None,
+            "p90": round(statistics.quantiles(shares, n=10)[-1], 4) if len(shares) > 10 else None,
+        },
+    }
+    return rows, report
+
+
+def write_catalog_csv(rows: list[dict], path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(CATALOG_COLUMNS)
+        for row in rows:
+            out = []
+            for column in CATALOG_COLUMNS:
+                value = row.get(column)
+                if value is None:
+                    out.append("")
+                elif isinstance(value, bool):
+                    out.append("true" if value else "false")
+                else:
+                    out.append(value)
+            writer.writerow(out)
+
+
+def load_catalog_csv(path: Path) -> dict[str, dict]:
+    entries: dict[str, dict] = {}
+    with path.open(encoding="utf-8", newline="") as handle:
+        for raw in csv.DictReader(handle):
+            row: dict = {}
+            for column in CATALOG_COLUMNS:
+                value = raw.get(column, "")
+                if column in _TEXT_COLUMNS:
+                    row[column] = value
+                elif column == "is_transfer_drg":
+                    row[column] = value.strip().lower() == "true"
+                elif column in _INT_COLUMNS:
+                    row[column] = _int(value) if value != "" else None
+                else:
+                    row[column] = _num(value) if value != "" else None
+            entries[row["drg_code"]] = row
+    return entries
+
+
+def round_half_up(value: float) -> int:
+    return math.floor(value + 0.5)
+
+
+def effective_weights(entry: dict, los: int, transfer: bool) -> tuple[float, float]:
+    """(effective Vorhalte-BR, effective rDRG-BR) of one case. Reference for the edge SQL."""
+    result = []
+    for part in ("vorhalte_br", "rdrg_br"):
+        weight = entry[part]
+        if entry["ogvd_first_day"] is not None and los >= entry["ogvd_first_day"]:
+            weight += (los - entry["ogvd_first_day"] + 1) * (entry[f"ogvd_{part}_day"] or 0.0)
+        if transfer:
+            per_day = entry[f"transfer_{part}_day"]
+            if not entry["is_transfer_drg"] and per_day is not None and entry["mvwd"] is not None:
+                target = round_half_up(entry["mvwd"])
+                if los < target:
+                    weight -= (target - los) * per_day
+        elif entry["ugvd_first_day"] is not None and los <= entry["ugvd_first_day"]:
+            weight -= (entry["ugvd_first_day"] - los + 1) * (entry[f"ugvd_{part}_day"] or 0.0)
+        result.append(weight)
+    return result[0], result[1]
+
+
+def find_inek_workbooks(folder: Path) -> tuple[Path | None, Path | None]:
+    """Locate the full and the split 2027 catalog in a folder of InEK downloads."""
+    full = split = None
+    for path in sorted(folder.glob("*.xlsx")):
+        name = path.name.lower()
+        if "zerlegt" in name and "2027" in name:
+            split = path
+        elif name.startswith("fallpauschalenkatalog") and "2027" in name:
+            full = path
+    return full, split
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="vektor-catalog", description=__doc__.splitlines()[0])
+    parser.add_argument("--full", type=Path, required=True, help="Fallpauschalenkatalog 2027 (.xlsx)")
+    parser.add_argument("--split", type=Path, required=True, help="Zerlegter Fallpauschalenkatalog 2027 (.xlsx)")
+    parser.add_argument("--out", type=Path, required=True, help="output CSV")
+    args = parser.parse_args(argv)
+
+    rows, report = build_catalog(args.full, args.split)
+    write_catalog_csv(rows, args.out)
+    print(f"{report['drgs_joined']} DRGs written to {args.out}")
+    print(f"only in full catalog: {len(report['only_in_full'])}, only in split catalog: {len(report['only_in_split'])}")
+    print(f"max |Vorhalte-BR + rDRG-BR - BR|: {report['max_abs_split_delta']}")
+    print(f"split violations above {SPLIT_TOLERANCE}: {len(report['split_violations'])}")
+    print(f"Vorhalte share of the DRG weight: {report['vorhalte_share_of_weight']}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+===== src/vektor_alloc/anlage1.py =====
+"""Anlage 1 zu § 135e SGB V (Leistungsgruppen und Qualitätskriterien) as structured data.
+
+parse_html() turns the official table on gesetze-im-internet.de into one record per Leistungsgruppe:
+  * site requirements: LGs that must be offered at the same site, as groups ("at least n of ...");
+  * cooperation requirements, which a partner hospital may fulfil;
+  * the minimum number of specialists (Fachärzte) and whether they must be available at all times;
+  * the texts for qualification, equipment and other criteria, plus the selection criteria
+    (Auswahlkriterien), kept for audit. Statutes are official works without copyright (§ 5 UrhG).
+
+Only the Mindestvoraussetzungen bind; Auswahlkriterien help the Land choose between hospitals.
+The parsed snapshot ships as data/anlage1_135e_sgbv.json. Refresh it when the law changes:
+
+  python -m vektor_alloc.anlage1 --out src/vektor_alloc/data/anlage1_135e_sgbv.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import csv
+import io
+import json
+import re
+import urllib.request
+from datetime import date
+from html.parser import HTMLParser
+from importlib import resources
+from pathlib import Path
+
+import pandas as pd
+
+SOURCE_URL = "https://www.gesetze-im-internet.de/sgb_5/anlage_1.html"
+SNAPSHOT = "data/anlage1_135e_sgbv.json"
+PARSER_VERSION = "1"
+NUMBER_WORDS = {"ein": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "eines": 1, "zwei": 2, "zweier": 2,
+                "drei": 3, "dreier": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9,
+                "zehn": 10}
+_COUNT_RE = re.compile(
+    r"\b(ein|eine|einen|zwei|drei|vier|fünf|sechs|sieben|acht|neun|zehn|\d+(?:,\d+)?)\s+(?:[\w-]+\s+){0,2}?FA\b",
+    re.IGNORECASE)
+_HEADER_RE = re.compile(r"mindestens\s+(\w+)\s+der\s+folgenden", re.IGNORECASE)
+_OR_RE = re.compile(r"\boder\b", re.IGNORECASE)
+
+
+class _TableParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.rows: list[list[str]] = []
+        self._row: list[str] | None = None
+        self._cell: list[str] | None = None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "tr":
+            self._row = []
+        elif tag in ("td", "th") and self._row is not None:
+            self._cell = []
+        elif tag == "br" and self._cell is not None:
+            self._cell.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("td", "th") and self._cell is not None:
+            self._row.append("".join(self._cell))
+            self._cell = None
+        elif tag == "tr" and self._row is not None:
+            self.rows.append(self._row)
+            self._row = None
+
+    def handle_data(self, data):
+        if self._cell is not None:
+            self._cell.append(data)
+
+
+def normalise(text: str) -> str:
+    for dash in ("‐", "‑", "–", "—", "−"):
+        text = text.replace(dash, "-")
+    return " ".join(text.replace("\xa0", " ").split())
+
+
+def _number(word: str) -> int:
+    return NUMBER_WORDS.get(word.lower()) or int(word)
+
+
+def _catalog_names() -> dict[str, str]:
+    """Active LG codes and names from the § 21 specification list."""
+    text = resources.files("vektor_alloc").joinpath("data/lg_catalog_2026_2027.csv").read_text(encoding="utf-8")
+    return {r["service_group_code"]: r["lg_name"] for r in csv.DictReader(io.StringIO(text)) if r["is_active"] == "true"}
+
+
+def name_index() -> tuple[re.Pattern, dict[str, str]]:
+    """Regex that finds 'LG <name>' in normalised text, and the map from normalised name to code."""
+    codes_by_name = {normalise(name): code for code, name in _catalog_names().items()}
+    body = "|".join(r"\s+".join(re.escape(part) for part in name.split(" "))
+                    for name in sorted(codes_by_name, key=len, reverse=True))
+    return re.compile(rf"\bLG\s+({body})(?![\w-])"), codes_by_name
+
+
+def parse_requirements(text: str, pattern: re.Pattern, codes_by_name: dict[str, str]) -> dict:
+    """Split a 'verwandte LG' cell into groups: each group needs at least `min` of `any_of`."""
+    flat = normalise(text)
+    groups: list[dict] = []
+    quality: dict[str, str] = {}
+    nested = False
+    current = None
+    position = 0
+    matches = 0
+    for match in pattern.finditer(flat):
+        matches += 1
+        between = flat[position:match.start()]
+        header = _HEADER_RE.search(between)
+        joined = _OR_RE.search(between) is not None
+        if header:
+            nested = nested or (joined and current is not None)
+            current = {"min": _number(header.group(1)), "any_of": []}
+            groups.append(current)
+        elif not (joined and current is not None):
+            current = {"min": 1, "any_of": []}
+            groups.append(current)
+        code = codes_by_name[" ".join(match.group(1).split())]
+        current["any_of"].append(code)
+        tier = re.match(r",?\s*Qualitätsanforderung\s+(\w+)", flat[match.end():])
+        if tier:
+            quality[code] = tier.group(1)
+        position = match.end() + (tier.end() if tier else 0)
+    mentioned = len(re.findall(r"\bLG\s+[A-ZÄÖÜ]", flat))
+    return {"groups": groups, "quality": quality, "nested": nested, "unparsed": mentioned > matches, "text": flat}
+
+
+def parse_specialists(text: str) -> tuple[int | None, bool]:
+    """Minimum number of specialists and whether they must be available at all times.
+
+    Alternatives ('Alternative:' or '... jederzeit oder ...') yield the smallest total. Within one
+    alternative the counts before the availability clause add up ('Drei FA ... sowie drei FA ...' = 6).
+    """
+    flat = normalise(text)
+    if not flat:
+        return None, False
+    totals = []
+    for alternative in re.split(r"\bAlternative:|\bjederzeit\s+oder\b", flat):
+        head = re.split(r"mindestens Rufbereitschaft|Rufbereitschaft|jederzeit|;", alternative, maxsplit=1)[0]
+        counts = [_number(m.group(1).replace(",", ".")) if m.group(1)[0].isalpha() else float(m.group(1).replace(",", "."))
+                  for m in _COUNT_RE.finditer(head)]
+        if counts:
+            totals.append(sum(counts))
+    total = min(totals) if totals else None
+    return (int(total) if total is not None and float(total).is_integer() else total), "jederzeit" in flat
+
+
+def parse_html(raw: bytes) -> dict:
+    declared = re.search(rb'charset=["\']?([A-Za-z0-9_-]+)', raw[:3000])
+    html = raw.decode(declared.group(1).decode() if declared else "iso-8859-1")
+    parser = _TableParser()
+    parser.feed(html)
+    pattern, codes_by_name = name_index()
+    names = _catalog_names()
+    records: dict[str, dict] = {}
+    warnings: list[str] = []
+    current = None
+    for row in parser.rows:
+        if len(row) == 9 and row[0].strip().isdigit():
+            number = int(row[0].strip())
+            code = f"LG{number:03d}"
+            if code not in names:
+                if normalise(row[1]).lower() != "nicht belegt":
+                    warnings.append(f"row for {code} ({normalise(row[1])}) has no active code in the § 21 list")
+                current = None
+                continue
+            current = records.setdefault(code, {"service_group_code": code, "number": number, "name": names[code],
+                                                "name_in_anlage": normalise(row[1])})
+            kind, cells = row[2], row[3:]
+        elif len(row) == 7 and current is not None:
+            kind, cells = row[0], row[1:]
+        else:
+            continue
+        section = "minimum" if normalise(kind).lower().startswith("mindest") else (
+            "selection" if normalise(kind).lower().startswith("auswahl") else None)
+        if section is None:
+            warnings.append(f"{current['service_group_code']}: unknown row type {normalise(kind)!r}")
+            continue
+        site, cooperation, equipment, qualification, availability, other = cells
+        current[section] = {
+            "site": parse_requirements(site, pattern, codes_by_name),
+            "cooperation": parse_requirements(cooperation, pattern, codes_by_name),
+            "equipment_text": normalise(equipment),
+            "qualification_text": normalise(qualification),
+            "specialists_text": normalise(availability),
+            "other_text": normalise(other),
+        }
+        if section == "minimum":
+            minimum, at_all_times = parse_specialists(availability)
+            current["min_specialists"] = minimum
+            current["specialists_at_all_times"] = at_all_times
+            current["delegated_to_gba_directive"] = minimum is None and "G-BA" in normalise(other)
+
+    plain = normalise(re.sub(r"<[^>]+>", " ", html))
+    fundstelle = re.search(r"\(Fundstelle:\s*([^)]*)\)", plain)
+    for record in records.values():
+        for part in ("site", "cooperation"):
+            parsed = record.get("minimum", {}).get(part, {})
+            if parsed.get("unparsed"):
+                warnings.append(f"{record['service_group_code']}: some {part} LGs were not recognised")
+    return {
+        "source_url": SOURCE_URL,
+        "retrieved": date.today().isoformat(),
+        "fundstelle": fundstelle.group(1) if fundstelle else None,
+        "parser_version": PARSER_VERSION,
+        "warnings": warnings,
+        "service_groups": sorted(records.values(), key=lambda r: r["number"]),
+    }
+
+
+def fetch(url: str = SOURCE_URL) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "vektor-alloc statute parser"})
+    with urllib.request.urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def load_snapshot() -> dict:
+    return json.loads(resources.files("vektor_alloc").joinpath(SNAPSHOT).read_text(encoding="utf-8"))
+
+
+def rules_frame(snapshot: dict | None = None) -> pd.DataFrame:
+    """One row per LG with the binding minimums, ready to merge into optimiser inputs."""
+    snapshot = load_snapshot() if snapshot is None else snapshot
+    rows = []
+    for record in snapshot["service_groups"]:
+        minimum = record.get("minimum", {})
+        site = minimum.get("site", {"groups": [], "quality": {}, "nested": False, "unparsed": False})
+        rows.append({
+            "service_group_code": record["service_group_code"],
+            "lg_name": record["name"],
+            "min_specialist_fte": record.get("min_specialists"),
+            "specialists_at_all_times": record.get("specialists_at_all_times", False),
+            "site_requirements": site["groups"],
+            "site_quality": site["quality"],
+            "site_requirements_enforceable": not (site["nested"] or site["unparsed"]),
+            "cooperation_requirements": minimum.get("cooperation", {}).get("groups", []),
+            "delegated_to_gba_directive": record.get("delegated_to_gba_directive", False),
+        })
+    return pd.DataFrame(rows)
+
+
+def describe_group(group: dict) -> str:
+    if len(group["any_of"]) == 1:
+        return group["any_of"][0]
+    joined = " or ".join(group["any_of"])
+    return joined if group["min"] == 1 else f"{group['min']} of {joined}"
+
+
+def site_requirement_gaps(portfolio: pd.DataFrame, rules: pd.DataFrame | None = None) -> pd.DataFrame:
+    """Site-level requirements of Anlage 1 that a portfolio (site_id, service_group_code) does not meet."""
+    rules = rules_frame() if rules is None else rules
+    by_code = rules.set_index("service_group_code")
+    rows = []
+    for site, codes in portfolio.groupby("site_id")["service_group_code"].agg(set).items():
+        for code in sorted(codes & set(by_code.index)):
+            rule = by_code.loc[code]
+            for group in rule["site_requirements"]:
+                if sum(c in codes for c in group["any_of"]) < group["min"]:
+                    rows.append({"site_id": site, "service_group_code": code, "missing_on_site": describe_group(group),
+                                 "enforceable": bool(rule["site_requirements_enforceable"])})
+    return pd.DataFrame(rows, columns=["site_id", "service_group_code", "missing_on_site", "enforceable"])
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="vektor-anlage1", description="Parse Anlage 1 zu § 135e SGB V")
+    parser.add_argument("--html", type=Path, help="saved copy of the page (default: download it)")
+    parser.add_argument("--out", type=Path, required=True, help="output JSON")
+    args = parser.parse_args(argv)
+    raw = args.html.read_bytes() if args.html else fetch()
+    snapshot = parse_html(raw)
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(snapshot, ensure_ascii=False, indent=1), encoding="utf-8")
+    groups = snapshot["service_groups"]
+    print(f"{len(groups)} Leistungsgruppen parsed (Fundstelle: {snapshot['fundstelle']}) -> {args.out}")
+    print(f"without a specialist minimum: {[g['service_group_code'] for g in groups if g.get('min_specialists') is None]}")
+    print(f"site rules not enforceable: {[g['service_group_code'] for g in groups if g.get('minimum', {}).get('site', {}).get('nested')]}")
+    for warning in snapshot["warnings"]:
+        print("warning:", warning)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+
+
+===== src/vektor_alloc/engine_f.py =====
+"""Engine F: Vorhaltevolumen allocation, recalculation and stress tests (Germany, KHVVG/KHAG).
+
+Allocation follows InEK's "Konzept gemäß § 37 Absatz 1 Satz 5 KHG" of 28.09.2026 (target year 2027)
+and § 37 KHG as amended by the KHAG (in force since 15.04.2026):
+
+  Steps 1+2     The pot for a Land and a Leistungsgruppe (LG) is the sum of the effective Vorhalte-BR
+                of the Land's 2024 cases in that LG (2024 data for every target year 2026-2029).
+                It is an input here (`pots`); a pot is shared out in full, so it is zero-sum.
+  Step 3        Every site the Land assigned the LG to gets
+                    share = Fallzahl x Vorhalte-CMI / sum over all assigned sites
+                in one of three constellations:
+                    1  no Planfallzahl, cases in the basis year -> basis cases  x own VCMI
+                    2  Planfallzahl, cases in the basis year    -> Planfallzahl x own VCMI
+                    3  Planfallzahl, no cases in the basis year -> Planfallzahl x case-weighted Land/LG VCMI
+                Sites without an assignment get nothing, although their 2024 cases fed the pot.
+                Leistungsverlagerungen (§ 135f Abs. 1 Satz 2 SGB V) move case numbers between sites.
+  Recalculation Shares are set in the first year, again two years later, then every three years.
+                At a recalculation a site keeps its previous case number unless the newest one deviates
+                by more than 20 %; then the full newest number applies (§ 37 Abs. 2 Satz 6-7 KHG).
+  Convergence   budget(t) = target + c_t x (baseline 2027 - target) with c_2028 = 0.66,
+                c_2029 = 0.33 and 0 from 2030 (§ 6b KHEntgG). 2026 and 2027 are budget-neutral.
+  Euros         Vorhaltevolumen x Landesbasisfallwert.
+
+Mindestvorhaltezahlen are not applied: none had been issued for 2027 when the concept was written.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+
+KEYS = ["land", "service_group_code"]
+SITE_KEYS = KEYS + ["site_id"]
+MARKET_COLUMNS = ["land", "service_group_code", "site_id", "is_client", "assigned", "cases_prev", "vbr_prev", "plan_cases"]
+RECALCULATION_TOLERANCE = 0.20
+CONVERGENCE_FACTORS = {2028: 0.66, 2029: 0.33}
+
+
+def prepare_market(market: pd.DataFrame) -> pd.DataFrame:
+    missing = [c for c in MARKET_COLUMNS if c not in market.columns]
+    if missing:
+        raise ValueError(f"market lacks columns {missing}")
+    df = market.reset_index(drop=True).copy()
+    df["is_client"] = df["is_client"].astype(bool)
+    df["assigned"] = df["assigned"].astype(bool)
+    for column in ("cases_prev", "vbr_prev", "plan_cases"):
+        df[column] = pd.to_numeric(df[column], errors="coerce").astype(float)
+    df["case_shift"] = pd.to_numeric(df.get("case_shift", 0.0), errors="coerce")
+    df["case_shift"] = df["case_shift"].fillna(0.0).astype(float)
+    duplicated = df.duplicated(SITE_KEYS)
+    if duplicated.any():
+        raise ValueError(f"duplicate market rows: {df.loc[duplicated, SITE_KEYS].head(3).to_dict('records')}")
+    return df
+
+
+def allocate(market: pd.DataFrame, pots: pd.DataFrame, lbfw: dict | float) -> pd.DataFrame:
+    """Shares, Vorhaltevolumen and budget for every (Land, LG, site) row of the market."""
+    df = prepare_market(market)
+    if pots.duplicated(KEYS).any():
+        raise ValueError("pots must hold one row per Land and LG")
+    cases_all = df["cases_prev"].fillna(0.0)
+    basis = df[df["assigned"] & (cases_all >= 1.0)].groupby(KEYS)[["vbr_prev", "cases_prev"]].sum()
+    land_avg = (basis["vbr_prev"] / basis["cases_prev"]).rename("vcmi_land_avg").reset_index()
+    df = df.merge(land_avg, on=KEYS, how="left").merge(pots[KEYS + ["pot_vbr"]], on=KEYS, how="left")
+
+    cases = df["cases_prev"].fillna(0.0).to_numpy()
+    has_basis = cases >= 1.0
+    has_plan = df["plan_cases"].notna().to_numpy()
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vcmi_own = np.where(has_basis, df["vbr_prev"].to_numpy() / np.where(has_basis, cases, 1.0), np.nan)
+    fallzahl = np.where(has_plan, df["plan_cases"].to_numpy(), cases) + df["case_shift"].to_numpy()
+    vcmi = np.where(has_basis, vcmi_own, df["vcmi_land_avg"].to_numpy())
+    active = df["assigned"].to_numpy() & (fallzahl > 0) & ~np.isnan(vcmi)
+
+    df["vcmi_own"] = vcmi_own
+    df["fallzahl"] = fallzahl
+    df["vcmi"] = vcmi
+    df["constellation"] = np.select([~active, has_plan & has_basis, ~has_basis], [0, 2, 3], default=1)
+    df["vorhalte_cm"] = np.where(active, fallzahl * np.nan_to_num(vcmi), 0.0)
+    total = df.groupby(KEYS)["vorhalte_cm"].transform("sum").to_numpy()
+    df["share"] = np.where(total > 0, df["vorhalte_cm"].to_numpy() / np.where(total > 0, total, 1.0), 0.0)
+    df["pot_vbr"] = df["pot_vbr"].fillna(0.0)
+    df["vorhaltevolumen"] = df["share"] * df["pot_vbr"]
+    if isinstance(lbfw, dict):
+        missing = sorted(set(df["land"]) - set(lbfw))
+        if missing:
+            raise ValueError(f"no Landesbasisfallwert for {missing}")
+        df["lbfw_eur"] = df["land"].map(lbfw).astype(float)
+    else:
+        df["lbfw_eur"] = float(lbfw)
+    df["vorhaltebudget_eur"] = df["vorhaltevolumen"] * df["lbfw_eur"]
+    return df
+
+
+# ---------------------------------------------------------------- scenario actions
+@dataclass(frozen=True)
+class SetPlanCases:
+    land: str
+    lg: str
+    site_id: str
+    plan_cases: float | None
+
+
+@dataclass(frozen=True)
+class SetAssignment:
+    land: str
+    lg: str
+    site_id: str
+    assigned: bool
+
+
+@dataclass(frozen=True)
+class AddSite:
+    """A new provider with a Planfallzahl and no basis-year cases (constellation 3)."""
+    land: str
+    lg: str
+    site_id: str
+    plan_cases: float
+    is_client: bool = False
+
+
+@dataclass(frozen=True)
+class ShiftCases:
+    """Leistungsverlagerung: move part of one site's case number to another site."""
+    land: str
+    lg: str
+    from_site: str
+    to_site: str
+    fraction: float = 1.0
+    give_up_lg: bool = True  # the source site hands back the LG when everything moves
+
+
+def _row_mask(df: pd.DataFrame, land: str, lg: str, site_id: str) -> pd.Series:
+    return (df["land"] == land) & (df["service_group_code"] == lg) & (df["site_id"] == site_id)
+
+
+def _locate(df: pd.DataFrame, land: str, lg: str, site_id: str) -> pd.Series:
+    mask = _row_mask(df, land, lg, site_id)
+    if not mask.any():
+        raise KeyError(f"no market row for {land} / {lg} / {site_id}")
+    return mask
+
+
+def _new_row(land, lg, site_id, is_client, plan_cases=np.nan, case_shift=0.0) -> dict:
+    return {"land": land, "service_group_code": lg, "site_id": site_id, "is_client": is_client,
+            "assigned": True, "cases_prev": np.nan, "vbr_prev": np.nan,
+            "plan_cases": plan_cases, "case_shift": case_shift}
+
+
+def apply_actions(market: pd.DataFrame, actions: list) -> pd.DataFrame:
+    df = prepare_market(market)
+    for action in actions:
+        if isinstance(action, SetPlanCases):
+            value = np.nan if action.plan_cases is None else float(action.plan_cases)
+            df.loc[_locate(df, action.land, action.lg, action.site_id), "plan_cases"] = value
+        elif isinstance(action, SetAssignment):
+            df.loc[_locate(df, action.land, action.lg, action.site_id), "assigned"] = action.assigned
+        elif isinstance(action, AddSite):
+            if _row_mask(df, action.land, action.lg, action.site_id).any():
+                raise ValueError(f"{action.site_id} already serves {action.lg}")
+            row = _new_row(action.land, action.lg, action.site_id, action.is_client, float(action.plan_cases))
+            df = pd.concat([df, pd.DataFrame([row])], ignore_index=True)
+        elif isinstance(action, ShiftCases):
+            source = _locate(df, action.land, action.lg, action.from_site)
+            row = df.loc[source].iloc[0]
+            base = row["plan_cases"] if pd.notna(row["plan_cases"]) else (
+                row["cases_prev"] if pd.notna(row["cases_prev"]) else 0.0)
+            moved = action.fraction * (base + row["case_shift"])
+            df.loc[source, "case_shift"] = row["case_shift"] - moved
+            target = _row_mask(df, action.land, action.lg, action.to_site)
+            if target.any():
+                df.loc[target, "case_shift"] = df.loc[target, "case_shift"] + moved
+                df.loc[target, "assigned"] = True
+            else:
+                new = _new_row(action.land, action.lg, action.to_site, bool(row["is_client"]), case_shift=moved)
+                df = pd.concat([df, pd.DataFrame([new])], ignore_index=True)
+            if action.give_up_lg and action.fraction >= 1.0:
+                df.loc[_locate(df, action.land, action.lg, action.from_site), "assigned"] = False
+        else:
+            raise TypeError(f"unknown action {action!r}")
+    return df
+
+
+# ---------------------------------------------------------------- recalculation and convergence
+def recalculated_cases(previous, newest, tolerance: float = RECALCULATION_TOLERANCE) -> np.ndarray:
+    """§ 37 Abs. 2 KHG: keep the previous number unless the newest deviates by more than the tolerance."""
+    previous = np.asarray(previous, dtype=float)
+    newest = np.asarray(newest, dtype=float)
+    return np.where(np.abs(newest - previous) > tolerance * previous, newest, previous)
+
+
+def recalculate(market: pd.DataFrame, newest_cases, tolerance: float = RECALCULATION_TOLERANCE) -> pd.DataFrame:
+    """Market at a recalculation. newest_cases is aligned with the market rows.
+
+    Each site's Vorhalte-CMI is kept; only the counted case number changes (an assumption: the law
+    applies the 20 % rule to case numbers).
+    """
+    df = prepare_market(market)
+    previous = df["cases_prev"].to_numpy()
+    newest = np.asarray(newest_cases, dtype=float)
+    counted = np.where(np.isnan(previous), newest, recalculated_cases(previous, newest, tolerance))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        vcmi = df["vbr_prev"].to_numpy() / previous
+    df["cases_prev"] = counted
+    df["vbr_prev"] = np.where(np.isfinite(vcmi), counted * vcmi, df["vbr_prev"].to_numpy())
+    return df
+
+
+def convergence_factor(year: int) -> float:
+    if year <= 2027:
+        return 1.0  # budget-neutral years: the baseline applies
+    return CONVERGENCE_FACTORS.get(year, 0.0)
+
+
+def convergence_path(target_eur: float, baseline_eur: float, years=(2027, 2028, 2029, 2030)) -> pd.DataFrame:
+    rows = []
+    for year in years:
+        factor = convergence_factor(year)
+        rows.append({"year": year, "factor": factor,
+                     "budget_eur": target_eur + factor * (baseline_eur - target_eur)})
+    return pd.DataFrame(rows)
+
+
+# ---------------------------------------------------------------- comparisons and stress tests
+def client_delta(base: pd.DataFrame, scenario: pd.DataFrame) -> pd.DataFrame:
+    """Per client row: share, volume and budget before and after a scenario."""
+    columns = SITE_KEYS + ["is_client", "share", "vorhaltevolumen", "vorhaltebudget_eur"]
+    merged = base[columns].merge(scenario[columns], on=SITE_KEYS, how="outer", suffixes=("_base", "_scen"))
+    is_client = np.where(merged["is_client_base"].isna(), merged["is_client_scen"], merged["is_client_base"])
+    merged = merged.drop(columns=["is_client_base", "is_client_scen"]).assign(is_client=is_client.astype(bool))
+    for column in ("share", "vorhaltevolumen", "vorhaltebudget_eur"):
+        for suffix in ("_base", "_scen"):
+            merged[column + suffix] = merged[column + suffix].fillna(0.0)
+    merged["delta_eur"] = merged["vorhaltebudget_eur_scen"] - merged["vorhaltebudget_eur_base"]
+    return merged[merged["is_client"]].reset_index(drop=True)
+
+
+def _client_budget(alloc: pd.DataFrame, land: str, lg: str) -> float:
+    mask = alloc["is_client"] & (alloc["land"] == land) & (alloc["service_group_code"] == lg)
+    return float(alloc.loc[mask, "vorhaltebudget_eur"].sum())
+
+
+def stress_test(market: pd.DataFrame, pots: pd.DataFrame, lbfw, plan_uplift: float = 0.20,
+                inside: float = 0.15, outside: float = 0.25) -> pd.DataFrame:
+    """Deterministic what-ifs per LG in which the client group holds an assignment."""
+    base_market = prepare_market(market)
+    base = allocate(base_market, pots, lbfw)
+    rows = []
+    client_lgs = base.loc[base["is_client"] & (base["constellation"] > 0), KEYS].drop_duplicates()
+    for land, lg in client_lgs.itertuples(index=False):
+        sub = base[(base["land"] == land) & (base["service_group_code"] == lg)]
+        rivals = sub[~sub["is_client"] & (sub["constellation"] > 0)]
+        own = sub[sub["is_client"] & (sub["constellation"] > 0)]
+        scenarios: dict[str, tuple[str, object]] = {}
+        if len(rivals):
+            scenarios[f"Planfallzahlen der Wettbewerber +{plan_uplift:.0%}"] = ("actions", [
+                SetPlanCases(land, lg, r.site_id, r.fallzahl * (1 + plan_uplift)) for r in rivals.itertuples()])
+            scenarios["Neuer Wettbewerber in Mediangröße"] = ("actions", [
+                AddSite(land, lg, f"NEU-{lg}", float(rivals["fallzahl"].median()))])
+            smallest_rival = rivals.nsmallest(1, "fallzahl")["site_id"].iloc[0]
+            scenarios["Kleinster Wettbewerber verliert die LG"] = ("actions", [
+                SetAssignment(land, lg, smallest_rival, False)])
+            rival_rows = ((base_market["land"] == land) & (base_market["service_group_code"] == lg)
+                          & ~base_market["is_client"] & base_market["assigned"]).to_numpy()
+            for growth, label in ((inside, "innerhalb"), (outside, "außerhalb")):
+                factor = np.where(rival_rows, 1.0 + growth, 1.0)
+                scenarios[f"Neuberechnung: Wettbewerber +{growth:.0%} ({label} 20 %)"] = ("recalc", factor)
+        smallest_own = own.nsmallest(1, "fallzahl")["site_id"].iloc[0]
+        scenarios["Eigener kleinster Standort verliert die LG"] = ("actions", [
+            SetAssignment(land, lg, smallest_own, False)])
+
+        before = _client_budget(base, land, lg)
+        for name, (kind, payload) in scenarios.items():
+            if kind == "actions":
+                scenario_market = apply_actions(base_market, payload)
+            else:
+                scenario_market = recalculate(base_market, base_market["cases_prev"].to_numpy() * payload)
+            after = _client_budget(allocate(scenario_market, pots, lbfw), land, lg)
+            rows.append({"land": land, "service_group_code": lg, "scenario": name,
+                         "client_budget_base_eur": before, "client_budget_scenario_eur": after,
+                         "delta_eur": after - before, "delta_pct": (after - before) / before if before else np.nan})
+    return pd.DataFrame(rows)
+
+
+def monte_carlo(market: pd.DataFrame, pots: pd.DataFrame, lbfw, sigma: float = 0.12, n_sims: int = 5000,
+                seed: int = 0, tolerance: float = RECALCULATION_TOLERANCE) -> tuple[pd.DataFrame, np.ndarray]:
+    """Competitor case numbers at the next recalculation.
+
+    Each assigned competitor without a Planfallzahl draws newest = previous x lognormal(mean 1, sigma);
+    the 20 % rule decides what counts. Client sites keep their numbers. Returns per-LG quantiles of
+    the change in the client budget and the simulated change of the client total.
+    """
+    base = allocate(market, pots, lbfw)
+    rng = np.random.default_rng(seed)
+    totals = np.zeros(n_sims)
+    rows = []
+    for (land, lg), sub in base.groupby(KEYS, sort=True):
+        own = sub["is_client"].to_numpy()
+        active = sub["constellation"].to_numpy() > 0
+        if not (own & active).any():
+            continue
+        rival = active & ~own & sub["plan_cases"].isna().to_numpy()
+        previous = sub["fallzahl"].to_numpy()[rival]
+        newest = previous * rng.lognormal(-sigma**2 / 2, sigma, size=(n_sims, int(rival.sum())))
+        counted = np.where(np.abs(newest - previous) > tolerance * previous, newest, previous)
+        rival_cm = (counted * sub["vcmi"].to_numpy()[rival]).sum(axis=1)
+        cm = sub["vorhalte_cm"].to_numpy()
+        pot_eur = float(sub["pot_vbr"].iloc[0] * sub["lbfw_eur"].iloc[0])
+        budget = pot_eur * cm[own].sum() / (cm[~rival].sum() + rival_cm)
+        before = float(sub.loc[sub["is_client"], "vorhaltebudget_eur"].sum())
+        delta = budget - before
+        totals += delta
+        rows.append({"land": land, "service_group_code": lg, "client_budget_base_eur": before,
+                     "p05_delta_eur": float(np.quantile(delta, 0.05)), "median_delta_eur": float(np.median(delta)),
+                     "p95_delta_eur": float(np.quantile(delta, 0.95)),
+                     "probability_of_loss": float((delta < -0.01).mean())})
+    return pd.DataFrame(rows), totals
+
+
+===== src/vektor_alloc/consolidation.py =====
+"""Engine F, part 2: consolidation optimiser for a multi-site hospital group (robust MILP).
+
+For every Leistungsgruppe (LG) a client site offers today, the model decides whether the site keeps
+it and, if not, where its patients go: to another client site that keeps the LG, or out of the
+group. It maximises the group's worst-case EBITDA across rival scenarios (max-min), in the steady
+state after the next InEK recalculation, when case numbers again reflect where patients are treated.
+
+Economics of a unit (site x LG):
+  Vorhalte budget   pot x LBFW x C / (C + R_s) per Land and LG, where C is the client group's
+                    Vorhalte case mix and R_s the rivals' in scenario s. The function is concave in
+                    C, so the MILP uses tangent cuts (a tight outer approximation). Every plan is
+                    then re-scored exactly with engine_f.allocate; reported figures are exact.
+  rDRG revenue      treated cases x effective rDRG-BR per case x LBFW
+  Variable cost     treated cases x cost per case; moved cases keep the cost of their case mix
+  Specialists       FTE >= the § 135e minimum while the unit is open, FTE >= cases / cases per FTE
+  Fixed cost        per open unit; a transition cost per closure (annualised)
+  Leakage           patients who leave the group strengthen rivals at the next recalculation. The
+                    MILP prices this to first order; the exact scoring adds them to rivals in full.
+
+Constraints: a closed unit sends all its cases elsewhere; only open units receive; of the patients
+moved, a retention share arrives (the rest leave the group); bed-day capacity per site; required
+related LGs at the same site; optional Mindestvorhaltezahlen, locked units, a cap on closures, a
+cap on how far a unit may grow, and at least one site per LG.
+
+Fixed costs do not rise with volume in this model, so without a growth cap a hub can absorb any
+number of cases that fits its beds. Set max_growth to reflect OR, ward and staffing limits.
+
+Not modelled in v0.1: Hybrid-DRG shifts (billing follows the § 115f catalog, so the hospital does
+not choose it), OR minutes, hiring limits, the 20 % rule delaying small changes, and the 2028-2029
+phase-in (apply engine_f.convergence_path to the result).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field, replace
+
+import numpy as np
+import pandas as pd
+import pulp
+
+from vektor_alloc import engine_f
+
+OUT = "out of group"
+ECONOMICS_COLUMNS = ["site_id", "service_group_code", "rdrg_per_case", "los_days", "var_cost_per_case",
+                     "other_fixed_eur"]
+RULE_COLUMNS = ["service_group_code", "min_specialist_fte", "cases_per_specialist_fte"]
+
+
+@dataclass
+class Settings:
+    cost_per_specialist_fte: float
+    retention: float | pd.DataFrame = 0.85   # share of moved patients who arrive; DataFrame: from_site, to_site, retention
+    transition_cost_eur: float = 0.0         # annualised one-off cost per closed unit
+    keep_every_lg: bool = True               # the group keeps each LG at one site at least
+    max_closures: int | None = None
+    max_growth: float | None = None          # a unit may grow by at most this share (OR, wards, staff)
+    locked_open: tuple = ()                  # (site_id, LG) pairs that must stay open
+    locked_closed: tuple = ()                # (site_id, LG) pairs that must close
+    leak_to_rivals: bool = True              # patients leaving the group raise rivals' case numbers
+    objective: str = "worst_case"            # or "expected" (mean over scenarios)
+    breakpoints: int = 40                    # tangent cuts per Land x LG x scenario
+    time_limit_s: float = 60.0
+
+
+@dataclass
+class Result:
+    status: str
+    objective_milp_eur: float | None          # the MILP's own estimate of its objective
+    scenarios: pd.DataFrame                   # exact EBITDA per scenario, status quo vs plan
+    units: pd.DataFrame
+    flows: pd.DataFrame
+    capacity: pd.DataFrame
+    warnings: list = field(default_factory=list)
+    gap_rel: float | None = None
+
+    def worst_case(self, plan: str) -> float:
+        return float(self.scenarios.loc[self.scenarios["plan"] == plan, "ebitda_eur"].min())
+
+
+def budget_cuts(pot_eur: float, rival_cm: float, c_max: float, n: int) -> list[tuple[float, float]]:
+    """(intercept, slope) of tangents to B(c) = pot x c / (c + rival) at n + 1 points on [0, c_max]."""
+    if rival_cm <= 0 or c_max <= 0:
+        return []
+    cuts = []
+    for m in range(n + 1):
+        c = c_max * m / n
+        slope = pot_eur * rival_cm / (c + rival_cm) ** 2
+        cuts.append((pot_eur * c / (c + rival_cm) - slope * c, slope))
+    return cuts
+
+
+def default_scenarios(market: pd.DataFrame, plan_uplift: float = 0.20) -> dict[str, list]:
+    """Market as today, every rival's case number up by plan_uplift, and one new rival per LG."""
+    df = engine_f.prepare_market(market)
+    rivals = df[~df["is_client"] & df["assigned"]].copy()
+    rivals["fz"] = rivals["plan_cases"].fillna(rivals["cases_prev"]).fillna(0.0) + rivals["case_shift"]
+    rivals = rivals[rivals["fz"] > 0]
+    client_keys = set(map(tuple, df.loc[df["is_client"] & df["assigned"], engine_f.KEYS].to_numpy()))
+    uplift = [engine_f.SetPlanCases(r.land, r.service_group_code, r.site_id, r.fz * (1 + plan_uplift))
+              for r in rivals.itertuples()]
+    entrants = [engine_f.AddSite(land, lg, f"NEU-{lg}", float(group["fz"].median()))
+                for (land, lg), group in rivals.groupby(engine_f.KEYS) if (land, lg) in client_keys]
+    return {
+        "Markt wie heute": [],
+        f"Wettbewerber-Fallzahlen +{plan_uplift:.0%}": uplift,
+        "Neuer Wettbewerber je LG": entrants,
+    }
+
+
+def _retention_lookup(retention):
+    if isinstance(retention, pd.DataFrame):
+        table: dict[tuple[str, str], float] = {}
+        for row in retention.itertuples(index=False):
+            table[(row.from_site, row.to_site)] = float(row.retention)
+            table.setdefault((row.to_site, row.from_site), float(row.retention))
+
+        def lookup(origin: str, target: str) -> float:
+            if (origin, target) not in table:
+                raise KeyError(f"no retention given for {origin} -> {target}")
+            return table[(origin, target)]
+
+        return lookup
+    value = float(retention)
+    return lambda origin, target: value
+
+
+def _prepare_units(market: pd.DataFrame, economics: pd.DataFrame, lg_rules: pd.DataFrame, warnings: list) -> pd.DataFrame:
+    client = market[market["is_client"] & market["assigned"]]
+    no_basis = client["cases_prev"].fillna(0.0) < 1.0
+    for row in client[no_basis].itertuples():
+        warnings.append(f"{row.site_id} {row.service_group_code}: no basis-year cases, left out of the optimisation")
+    for name, frame, columns in (("economics", economics, ECONOMICS_COLUMNS), ("lg_rules", lg_rules, RULE_COLUMNS)):
+        missing = [c for c in columns if c not in frame.columns]
+        if missing:
+            raise ValueError(f"{name} lacks columns {missing}")
+    units = client.loc[~no_basis, ["land", "service_group_code", "site_id", "cases_prev", "vbr_prev"]].merge(
+        economics[ECONOMICS_COLUMNS], on=["site_id", "service_group_code"], how="left", validate="1:1")
+    lacking = units[units[ECONOMICS_COLUMNS[2:]].isna().any(axis=1)]
+    if len(lacking):
+        raise ValueError("economics missing for " + ", ".join(
+            f"{r.site_id}/{r.service_group_code}" for r in lacking.itertuples()))
+    rules = lg_rules.set_index("service_group_code")
+    unknown = sorted(set(units["service_group_code"]) - set(rules.index))
+    if unknown:
+        raise ValueError(f"lg_rules lack {unknown}")
+    units["vcmi"] = units["vbr_prev"] / units["cases_prev"]
+    units["min_fte"] = units["service_group_code"].map(rules["min_specialist_fte"]).astype(float)
+    units["cases_per_fte"] = units["service_group_code"].map(rules["cases_per_specialist_fte"]).astype(float)
+    min_cases = rules["min_cases"] if "min_cases" in rules else pd.Series(dtype=float)
+    units["min_cases"] = units["service_group_code"].map(min_cases).fillna(0.0).astype(float)
+    for column, label in (("min_fte", "min_specialist_fte"), ("cases_per_fte", "cases_per_specialist_fte")):
+        lacking = sorted(units.loc[units[column].isna(), "service_group_code"].unique())
+        if lacking:
+            raise ValueError(f"lg_rules has no {label} for {lacking}. Anlage 1 zu § 135e SGB V delegates some LGs "
+                             "to G-BA directives; set the value explicitly.")
+    return units.reset_index(drop=True)
+
+
+def _requirements(lg_rules: pd.DataFrame) -> dict[str, list[dict]]:
+    """LGs required on the same site, as groups: at least `min` of `any_of`.
+
+    `requires` may hold LG codes (each one required) or groups like Anlage 1 zu § 135e SGB V
+    produces them ({"min": 1, "any_of": ["LG001", "LG014"]}).
+    """
+    if "requires" not in lg_rules.columns:
+        return {}
+    result = {}
+    for row in lg_rules.itertuples(index=False):
+        needs = row.requires
+        if isinstance(needs, str):
+            needs = [n.strip() for n in needs.split(",") if n.strip()]
+        groups = []
+        for item in needs if isinstance(needs, (list, tuple)) else []:
+            if isinstance(item, str):
+                groups.append({"min": 1, "any_of": [item]})
+            elif isinstance(item, dict):
+                groups.append({"min": int(item.get("min", 1)), "any_of": list(item["any_of"])})
+        result[row.service_group_code] = groups
+    return result
+
+
+def _vorhalte_params(market, pots, lbfw, scenarios, keys) -> dict:
+    """(pot in EUR, rival Vorhalte case mix) per Land, LG and scenario."""
+    params = {}
+    for name, actions in scenarios.items():
+        alloc = engine_f.allocate(engine_f.apply_actions(market, actions), pots, lbfw)
+        for land, lg in keys:
+            rows = alloc[(alloc["land"] == land) & (alloc["service_group_code"] == lg)]
+            rival_cm = float(rows.loc[~rows["is_client"], "vorhalte_cm"].sum())
+            params[(land, lg, name)] = (float(rows["pot_vbr"].iloc[0] * rows["lbfw_eur"].iloc[0]), rival_cm)
+    return params
+
+
+class _Model:
+    """Index structures shared by the MILP and the exact scoring."""
+
+    def __init__(self, units: pd.DataFrame, retention):
+        self.units = units
+        self.U = list(units.index)
+        self.site = units["site_id"].tolist()
+        self.land = units["land"].tolist()
+        self.lg = units["service_group_code"].tolist()
+        for column in ("cases_prev", "vbr_prev", "vcmi", "rdrg_per_case", "los_days", "var_cost_per_case",
+                       "other_fixed_eur", "min_fte", "cases_per_fte", "min_cases"):
+            setattr(self, column, [float(v) for v in units[column]])
+        self.keys = sorted(set(zip(self.land, self.lg)))
+        self.by_key = {k: [u for u in self.U if (self.land[u], self.lg[u]) == k] for k in self.keys}
+        self.by_lg: dict[str, list[int]] = {}
+        for u in self.U:
+            self.by_lg.setdefault(self.lg[u], []).append(u)
+        self.dests = {u: [v for v in self.by_lg[self.lg[u]] if self.site[v] != self.site[u]] for u in self.U}
+        self.rho = {(u, v): retention(self.site[u], self.site[v]) for u in self.U for v in self.dests[u]}
+        self.inflow: dict[int, list[tuple[int, float]]] = {v: [] for v in self.U}
+        for (u, v), r in self.rho.items():
+            self.inflow[v].append((u, r))
+        self.unit_at = {(self.site[u], self.land[u], self.lg[u]): u for u in self.U}
+        self.c0 = {k: sum(self.vbr_prev[u] for u in self.by_key[k]) for k in self.keys}
+        self.c_max = {k: sum(self.vbr_prev[u] for u in self.by_lg[k[1]]) for k in self.keys}
+
+
+def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataFrame, lg_rules: pd.DataFrame,
+             capacity: pd.DataFrame, settings: Settings, scenarios: dict | None = None) -> Result:
+    """Find the consolidation plan with the best worst-case (or expected) EBITDA.
+
+    economics: site_id, service_group_code, rdrg_per_case, los_days, var_cost_per_case, other_fixed_eur
+    lg_rules:  service_group_code, min_specialist_fte, cases_per_specialist_fte, [min_cases], [requires]
+    capacity:  site_id, bed_days (sites missing here are unconstrained)
+    scenarios: name -> list of engine_f actions applied to rivals (default: default_scenarios)
+    """
+    warnings: list[str] = []
+    base = engine_f.prepare_market(market)
+    scenarios = default_scenarios(base) if scenarios is None else scenarios
+    units = _prepare_units(base, economics, lg_rules, warnings)
+    if units.empty:
+        raise ValueError("no client units with basis-year cases to optimise")
+    model = _Model(units, _retention_lookup(settings.retention))
+    m = model
+    requires = _requirements(lg_rules)
+    lbfw_of = (lambda land: float(lbfw[land])) if isinstance(lbfw, dict) else (lambda land: float(lbfw))
+    params = _vorhalte_params(base, pots, lbfw, scenarios, m.keys)
+    names = list(scenarios)
+
+    prob = pulp.LpProblem("vektor_consolidation", pulp.LpMaximize)
+    z = {u: prob.add_variable(f"z_{u}", cat="Binary") for u in m.U}
+    x = {(u, v): prob.add_variable(f"x_{u}_{v}", lowBound=0) for (u, v) in m.rho}
+    out = {u: prob.add_variable(f"out_{u}", lowBound=0) for u in m.U}
+    fte = {u: prob.add_variable(f"fte_{u}", lowBound=0) for u in m.U}
+    cm = {k: prob.add_variable(f"cm_{i}", lowBound=0) for i, k in enumerate(m.keys)}
+    budget = {(k, s): prob.add_variable(f"b_{i}_{j}") for i, k in enumerate(m.keys) for j, s in enumerate(names)}
+    eta = prob.add_variable("eta")
+
+    treated = {v: m.cases_prev[v] * z[v] + pulp.lpSum(r * x[(u, v)] for u, r in m.inflow[v]) for v in m.U}
+    for u in m.U:
+        prob += pulp.lpSum(x[(u, v)] for v in m.dests[u]) + out[u] == m.cases_prev[u] - m.cases_prev[u] * z[u]
+        for v in m.dests[u]:
+            prob += x[(u, v)] <= m.cases_prev[u] * z[v]
+        prob += fte[u] >= m.min_fte[u] * z[u]
+        prob += fte[u] >= (1.0 / m.cases_per_fte[u]) * treated[u]
+        if m.min_cases[u] > 0:
+            prob += treated[u] >= m.min_cases[u] * z[u]
+        if settings.max_growth is not None:
+            prob += treated[u] <= (1.0 + settings.max_growth) * m.cases_prev[u] * z[u]
+
+    for u in m.U:
+        for group in requires.get(m.lg[u], []):
+            present = [w for code in group["any_of"]
+                       if (w := m.unit_at.get((m.site[u], m.land[u], code))) is not None]
+            if len(present) >= group["min"]:
+                prob += group["min"] * z[u] <= pulp.lpSum(z[w] for w in present)
+            else:
+                needed = " or ".join(group["any_of"])
+                if group["min"] > 1:
+                    needed = f"{group['min']} of {needed}"
+                warnings.append(f"{m.site[u]}: {m.lg[u]} needs {needed} on site, which the site does not offer "
+                                "today; not enforced (exception or cooperation assumed)")
+
+    limits = capacity.set_index("site_id")["bed_days"] if len(capacity) else pd.Series(dtype=float)
+    for site in sorted(set(m.site)):
+        at = [v for v in m.U if m.site[v] == site]
+        used = sum(m.cases_prev[v] * m.los_days[v] for v in at)
+        limit = float(limits.get(site, np.inf))
+        if not np.isfinite(limit):
+            continue
+        if limit < used:
+            warnings.append(f"{site}: bed-day capacity {limit:,.0f} is below today's use {used:,.0f}; raised to today's use")
+            limit = used
+        prob += pulp.lpSum(
+            m.cases_prev[v] * m.los_days[v] * z[v]
+            + pulp.lpSum(r * m.los_days[u] * x[(u, v)] for u, r in m.inflow[v]) for v in at) <= limit
+
+    if settings.keep_every_lg:
+        for members in m.by_lg.values():
+            prob += pulp.lpSum(z[u] for u in members) >= 1
+    for pairs, value in ((settings.locked_open, 1), (settings.locked_closed, 0)):
+        for site, lg in pairs:
+            hits = [u for u in m.U if m.site[u] == site and m.lg[u] == lg]
+            if not hits:
+                warnings.append(f"lock on {site}/{lg} ignored: no such unit")
+            for u in hits:
+                prob += z[u] == value
+    if settings.max_closures is not None:
+        prob += len(m.U) - pulp.lpSum(z.values()) <= settings.max_closures
+
+    for k in m.keys:
+        prob += cm[k] == pulp.lpSum(
+            m.vbr_prev[v] * z[v] + pulp.lpSum(r * m.vcmi[u] * x[(u, v)] for u, r in m.inflow[v])
+            for v in m.by_key[k])
+    leaked = {k: pulp.lpSum(
+        m.vcmi[u] * out[u] + pulp.lpSum((1.0 - m.rho[(u, v)]) * m.vcmi[u] * x[(u, v)] for v in m.dests[u])
+        for u in m.by_key[k]) for k in m.keys}
+
+    linear = pulp.lpSum(
+        (lbfw_of(m.land[v]) * m.rdrg_per_case[v] - m.var_cost_per_case[v]) * m.cases_prev[v] * z[v]
+        + pulp.lpSum(r * (lbfw_of(m.land[v]) * m.rdrg_per_case[u] - m.var_cost_per_case[u]) * x[(u, v)]
+                     for u, r in m.inflow[v])
+        - settings.cost_per_specialist_fte * fte[v]
+        - m.other_fixed_eur[v] * z[v]
+        - settings.transition_cost_eur * (1 - z[v])
+        for v in m.U)
+
+    totals = {}
+    for s in names:
+        parts = []
+        for k in m.keys:
+            pot_eur, rival_cm = params[(k[0], k[1], s)]
+            for intercept, slope in budget_cuts(pot_eur, rival_cm, m.c_max[k], settings.breakpoints):
+                prob += budget[(k, s)] <= intercept + slope * cm[k]
+            prob += budget[(k, s)] <= pot_eur * pulp.lpSum(z[u] for u in m.by_key[k])
+            prob += budget[(k, s)] <= pot_eur
+            kappa = (pot_eur * m.c0[k] / (m.c0[k] + rival_cm) ** 2
+                     if settings.leak_to_rivals and rival_cm > 0 else 0.0)
+            parts.append(budget[(k, s)] - kappa * leaked[k])
+        totals[s] = linear + pulp.lpSum(parts)
+
+    if settings.objective == "worst_case":
+        for s in names:
+            prob += eta <= totals[s]
+        prob.setObjective(eta)
+    elif settings.objective == "expected":
+        prob.setObjective((1.0 / len(names)) * pulp.lpSum(totals.values()))
+    else:
+        raise ValueError("objective must be 'worst_case' or 'expected'")
+
+    stats = prob.solve(pulp.HiGHS(msg=False, timeLimit=settings.time_limit_s))
+    status = stats.status.name
+    if not stats.has_solution:
+        empty = pd.DataFrame()
+        return Result(status, None, empty, empty, empty, empty, warnings)
+    if status != "Optimal":
+        warnings.append(f"solver stopped with status {status}; the plan may not be optimal")
+
+    keep = {u: z[u].value() > 0.5 for u in m.U}
+    moved = {(u, v): x[(u, v)].value() for (u, v) in x if x[(u, v)].value() > 1e-6}
+    sent_out = {u: out[u].value() for u in m.U if out[u].value() > 1e-6}
+
+    status_quo = _score(m, base, pots, lbfw, settings, scenarios, {u: True for u in m.U}, {}, {}, lbfw_of)
+    plan = _score(m, base, pots, lbfw, settings, scenarios, keep, moved, sent_out, lbfw_of)
+    scenario_table = pd.concat([status_quo["scenarios"].assign(plan="Status quo"),
+                                plan["scenarios"].assign(plan="Plan")], ignore_index=True)
+
+    units_table = units[["site_id", "service_group_code"]].copy()
+    units_table["keep"] = [keep[u] for u in m.U]
+    units_table["cases_now"] = m.cases_prev
+    units_table["cases_after"] = plan["treated"]
+    units_table["fte_now"] = status_quo["fte"]
+    units_table["fte_after"] = plan["fte"]
+    units_table["vorhalte_now_eur"] = status_quo["vorhalte_first"]
+    units_table["vorhalte_after_eur"] = plan["vorhalte_first"]
+    units_table["contribution_now_eur"] = status_quo["contribution"]
+    units_table["contribution_after_eur"] = plan["contribution"]
+    units_table["action"] = [_describe(u, m, keep, moved, sent_out) for u in m.U]
+
+    flows = pd.DataFrame(
+        [{"from_site": m.site[u], "to_site": m.site[v], "service_group_code": m.lg[u], "cases_moved": cases,
+          "cases_arriving": cases * m.rho[(u, v)], "retention": m.rho[(u, v)]} for (u, v), cases in moved.items()]
+        + [{"from_site": m.site[u], "to_site": OUT, "service_group_code": m.lg[u], "cases_moved": cases,
+            "cases_arriving": 0.0, "retention": 0.0} for u, cases in sent_out.items()],
+        columns=["from_site", "to_site", "service_group_code", "cases_moved", "cases_arriving", "retention"])
+
+    beds = pd.DataFrame({"site_id": m.site, "now": [m.cases_prev[u] * m.los_days[u] for u in m.U],
+                         "after": plan["bed_days"]}).groupby("site_id", as_index=False).sum()
+    beds["capacity"] = beds["site_id"].map(limits).astype(float)
+    beds["utilisation_after"] = beds["after"] / beds["capacity"]
+
+    return Result(status, float(stats.objective), scenario_table, units_table, flows, beds, warnings,
+                  getattr(stats, "gap_rel", None))
+
+
+def closure_frontier(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataFrame,
+                     lg_rules: pd.DataFrame, capacity: pd.DataFrame, settings: Settings,
+                     scenarios: dict | None = None, max_steps: int | None = None) -> pd.DataFrame:
+    """Best plan for each cap on the number of closures, so the largest gains can be taken first.
+
+    Plans for different caps need not be nested: the best two closures may differ from the best one
+    plus another. Closures forced by required LGs count towards the cap.
+    """
+    unrestricted = optimise(market, pots, lbfw, economics, lg_rules, capacity, settings, scenarios)
+    steps = int((~unrestricted.units["keep"]).sum())
+    if max_steps is not None:
+        steps = min(steps, max_steps)
+    rows = []
+    for cap in range(steps + 1):
+        result = (unrestricted if cap == steps and max_steps is None else
+                  optimise(market, pots, lbfw, economics, lg_rules, capacity, replace(settings, max_closures=cap),
+                           scenarios))
+        closed = result.units.loc[~result.units["keep"]]
+        rows.append({
+            "max_closures": cap,
+            "closures": len(closed),
+            "worst_case_ebitda_eur": result.worst_case("Plan"),
+            "gain_eur": result.worst_case("Plan") - result.worst_case("Status quo"),
+            "units_closed": ", ".join(f"{r.site_id}/{r.service_group_code}" for r in closed.itertuples()),
+        })
+    return pd.DataFrame(rows)
+
+
+MIN_CASES_SHOWN = 5  # flows below this are kept in the flows table but left out of the action text
+
+
+def _describe(u: int, m: _Model, keep: dict, moved: dict, sent_out: dict) -> str:
+    if keep[u]:
+        arriving = sum(cases * m.rho[(o, v)] for (o, v), cases in moved.items() if v == u)
+        return f"keep, receives {arriving:,.0f} cases" if arriving >= MIN_CASES_SHOWN else "keep"
+    parts = [f"{cases:,.0f} to {m.site[v]}" for (o, v), cases in moved.items() if o == u and cases >= MIN_CASES_SHOWN]
+    if sent_out.get(u, 0.0) >= MIN_CASES_SHOWN:
+        parts.append(f"{sent_out[u]:,.0f} {OUT}")
+    return "close: " + (", ".join(parts) if parts else "cases move in small numbers")
+
+
+def _score(m: _Model, base: pd.DataFrame, pots, lbfw, settings: Settings, scenarios: dict,
+           keep: dict, moved: dict, sent_out: dict, lbfw_of) -> dict:
+    """Exact EBITDA of a plan: linear parts directly, Vorhalte via engine_f.allocate per scenario."""
+    treated, case_mix, revenue, variable, bed_days = [], [], [], [], []
+    for v in m.U:
+        own = m.cases_prev[v] if keep[v] else 0.0
+        arrivals = [(u, cases * m.rho[(u, v)]) for (u, w), cases in moved.items() if w == v]
+        treated.append(own + sum(c for _, c in arrivals))
+        case_mix.append(own * m.vcmi[v] + sum(c * m.vcmi[u] for u, c in arrivals))
+        revenue.append(lbfw_of(m.land[v]) * (own * m.rdrg_per_case[v] + sum(c * m.rdrg_per_case[u] for u, c in arrivals)))
+        variable.append(own * m.var_cost_per_case[v] + sum(c * m.var_cost_per_case[u] for u, c in arrivals))
+        bed_days.append(own * m.los_days[v] + sum(c * m.los_days[u] for u, c in arrivals))
+    fte = [max(m.min_fte[v] if keep[v] else 0.0, treated[v] / m.cases_per_fte[v]) for v in m.U]
+    staff = [settings.cost_per_specialist_fte * f for f in fte]
+    fixed = [m.other_fixed_eur[v] if keep[v] else 0.0 for v in m.U]
+    transition = [0.0 if keep[v] else settings.transition_cost_eur for v in m.U]
+
+    leaked: dict[tuple, list[float]] = {}
+    for u in m.U:
+        lost = sent_out.get(u, 0.0) + sum(cases * (1 - m.rho[(o, v)]) for (o, v), cases in moved.items() if o == u)
+        if lost > 0:
+            entry = leaked.setdefault((m.land[u], m.lg[u]), [0.0, 0.0])
+            entry[0] += lost
+            entry[1] += lost * m.vcmi[u]
+
+    rows, vorhalte_first = [], None
+    for index, (name, actions) in enumerate(scenarios.items()):
+        market = engine_f.apply_actions(base, actions)
+        position = {key: i for i, key in enumerate(zip(market["land"], market["service_group_code"], market["site_id"]))}
+        for v in m.U:
+            i = position[(m.land[v], m.lg[v], m.site[v])]
+            market.loc[i, ["assigned", "cases_prev", "vbr_prev", "plan_cases", "case_shift"]] = [
+                bool(keep[v]), treated[v], case_mix[v], np.nan, 0.0]
+        if settings.leak_to_rivals:
+            for (land, lg), (cases, cm_lost) in leaked.items():
+                mask = ((market["land"] == land) & (market["service_group_code"] == lg)
+                        & ~market["is_client"] & market["assigned"])
+                counted = market.loc[mask, "plan_cases"].fillna(market.loc[mask, "cases_prev"]).fillna(0.0)
+                if counted.sum() <= 0:
+                    continue
+                for i, weight in (counted / counted.sum()).items():
+                    if pd.notna(market.at[i, "plan_cases"]):
+                        market.at[i, "plan_cases"] += weight * cases
+                    else:
+                        market.at[i, "cases_prev"] += weight * cases
+                        market.at[i, "vbr_prev"] += weight * cm_lost
+        alloc = engine_f.allocate(market, pots, lbfw)
+        per_unit = alloc.set_index(["land", "service_group_code", "site_id"])["vorhaltebudget_eur"]
+        if index == 0:
+            vorhalte_first = [float(per_unit.get((m.land[v], m.lg[v], m.site[v]), 0.0)) for v in m.U]
+        vorhalte = float(alloc.loc[alloc["is_client"], "vorhaltebudget_eur"].sum())
+        row = {"scenario": name, "vorhalte_eur": vorhalte, "rdrg_eur": sum(revenue),
+               "variable_cost_eur": sum(variable), "specialist_cost_eur": sum(staff),
+               "fixed_cost_eur": sum(fixed), "transition_cost_eur": sum(transition)}
+        row["ebitda_eur"] = (row["vorhalte_eur"] + row["rdrg_eur"] - row["variable_cost_eur"]
+                             - row["specialist_cost_eur"] - row["fixed_cost_eur"] - row["transition_cost_eur"])
+        rows.append(row)
+
+    contribution = [vorhalte_first[v] + revenue[v] - variable[v] - staff[v] - fixed[v] for v in m.U]
+    return {"scenarios": pd.DataFrame(rows), "treated": treated, "fte": fte, "bed_days": bed_days,
+            "vorhalte_first": vorhalte_first, "contribution": contribution}
+
+
+===== src/vektor_alloc/engine_p.py =====
+"""Engine P: price dispersion of identical products across the sites of one group.
+
+For each product bought by at least `min_sites` sites, the benchmark is the 10th percentile of the
+sites' average net-net prices per base unit (after unit-of-measure conversion and contract rebates).
+Recoverable spend for site i and product s:
+
+    leakage_i,s = max(0, p_i,s - p10_s) * Q_i,s
+
+Products whose max/min site price ratio exceeds `suspect_ratio` are flagged as likely unit-of-measure
+or booking errors. They are kept out of the total until a person has checked them.
+
+Product codes come from the ERP or a normaliser. This module adds a deterministic first pass:
+valid GTINs and PZNs found in the invoice text. An LLM-based normaliser is still to be built.
+"""
+
+from __future__ import annotations
+
+import re
+
+import numpy as np
+import pandas as pd
+
+_GTIN_RE = re.compile(r"(?<!\d)(\d{12,14})(?!\d)")
+_PZN_RE = re.compile(r"PZN[\s:-]*(\d{8})(?!\d)", re.IGNORECASE)
+
+
+def gtin_check_digit(body: str) -> int:
+    """GS1 mod-10 check digit for a GTIN without its last digit."""
+    total = sum(int(d) * (3 if i % 2 == 0 else 1) for i, d in enumerate(reversed(body)))
+    return (10 - total % 10) % 10
+
+
+def gtin_valid(code: str) -> bool:
+    return code.isdigit() and len(code) in (8, 12, 13, 14) and gtin_check_digit(code[:-1]) == int(code[-1])
+
+
+def pzn_valid(code: str) -> bool:
+    """PZN-8: digits 1-7 weighted 1..7, sum mod 11 equals digit 8 (a remainder of 10 is never issued)."""
+    if not (code.isdigit() and len(code) == 8):
+        return False
+    remainder = sum(int(d) * w for d, w in zip(code[:7], range(1, 8))) % 11
+    return remainder != 10 and remainder == int(code[7])
+
+
+def extract_product_code(text: str) -> str | None:
+    """Return 'GTIN:<code>' or 'PZN:<code>' for the first valid identifier in an invoice text."""
+    for match in _PZN_RE.finditer(text or ""):
+        if pzn_valid(match.group(1)):
+            return f"PZN:{match.group(1)}"
+    for match in _GTIN_RE.finditer(text or ""):
+        code = match.group(1)
+        if gtin_valid(code):
+            padded = code.zfill(14)  # canonical form: 13 digits unless a packaging indicator is set
+            return f"GTIN:{padded[1:] if padded.startswith('0') else padded}"
+    return None
+
+
+def fill_product_codes(lines: pd.DataFrame) -> pd.DataFrame:
+    """Fill missing std_product_code from GTIN/PZN found in raw_sku_desc."""
+    df = lines.copy()
+    missing = df["std_product_code"].isna()
+    df.loc[missing, "std_product_code"] = df.loc[missing, "raw_sku_desc"].map(extract_product_code)
+    return df
+
+
+def normalise_lines(lines: pd.DataFrame) -> pd.DataFrame:
+    df = lines.copy()
+    units = df["units_per_uom"].fillna(1.0).astype(float)
+    rebate = df["contract_rebate_pct"].astype(float).fillna(0.0) / 100.0
+    df["base_qty"] = df["quantity"].astype(float) * units
+    df["price_per_base_unit"] = df["net_unit_price_eur"].astype(float) * (1.0 - rebate) / units
+    df["spend_eur"] = df["price_per_base_unit"] * df["base_qty"]
+    return df
+
+
+def price_dispersion(
+    lines: pd.DataFrame,
+    min_sites: int = 2,
+    quantile: float = 0.10,
+    suspect_ratio: float = 5.0,
+    annualise_months: int | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Return (site-level table, product-level table), both sorted by recoverable spend.
+
+    annualise_months: number of months the invoices cover; scales quantities to 12 months.
+    """
+    df = normalise_lines(fill_product_codes(lines))
+    df = df[df["std_product_code"].notna()]
+    scale = 12.0 / annualise_months if annualise_months else 1.0
+
+    site = (
+        df.groupby(["std_product_code", "site_id"])
+        .agg(
+            inek_cost_group=("inek_cost_group", "first"),
+            base_qty=("base_qty", "sum"),
+            spend_eur=("spend_eur", "sum"),
+            vendors=("vendor_id_hash", lambda s: ",".join(sorted(set(s)))),
+            lines=("tx_id", "count"),
+        )
+        .reset_index()
+    )
+    site["avg_price"] = site["spend_eur"] / site["base_qty"]
+
+    product = (
+        site.groupby("std_product_code")
+        .agg(
+            inek_cost_group=("inek_cost_group", "first"),
+            n_sites=("site_id", "nunique"),
+            p_min=("avg_price", "min"),
+            p_max=("avg_price", "max"),
+            spend_eur=("spend_eur", "sum"),
+        )
+        .reset_index()
+    )
+    bench = site.groupby("std_product_code")["avg_price"].quantile(quantile).rename("p_bench")
+    product = product.merge(bench, on="std_product_code")
+    product["dispersion_ratio"] = product["p_max"] / product["p_min"]
+    product["uom_suspect"] = product["dispersion_ratio"] > suspect_ratio
+    product["eligible"] = (product["n_sites"] >= min_sites) & ~product["uom_suspect"]
+
+    site = site.merge(
+        product[["std_product_code", "p_bench", "n_sites", "uom_suspect", "eligible"]], on="std_product_code"
+    )
+    gap = np.maximum(0.0, site["avg_price"] - site["p_bench"])
+    site["leakage_eur"] = np.where(site["eligible"], gap * site["base_qty"] * scale, 0.0)
+    site["gap_pct"] = np.where(site["eligible"], gap / site["avg_price"], 0.0)
+
+    product = product.merge(
+        site.groupby("std_product_code")["leakage_eur"].sum().rename("leakage_eur"), on="std_product_code"
+    )
+    site = site.sort_values("leakage_eur", ascending=False, ignore_index=True)
+    product = product.sort_values("leakage_eur", ascending=False, ignore_index=True)
+    return site, product
+
+
+def summary(site: pd.DataFrame, product: pd.DataFrame) -> dict:
+    eligible = product[product["eligible"]]
+    return {
+        "products": int(len(product)),
+        "products_benchmarked": int(len(eligible)),
+        "products_single_site": int((product["n_sites"] < 2).sum()),
+        "products_flagged_uom": int(product["uom_suspect"].sum()),
+        "spend_benchmarked_eur": float(eligible["spend_eur"].sum()),
+        "recoverable_eur": float(site["leakage_eur"].sum()),
+        "recoverable_pct_of_benchmarked": float(site["leakage_eur"].sum() / eligible["spend_eur"].sum())
+        if len(eligible) else 0.0,
+    }
+
+
