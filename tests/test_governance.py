@@ -95,3 +95,10 @@ def test_bgbl_2026_228_is_attributed_to_gkv_bstabg_only_and_report_browser_is_op
     assert "find_report_browser_cost_file" not in fed, "federal.py must not auto-load unreviewed Report-Browser data"
     assert federal.DESTATIS_ORIENTIERUNGSWERT_2026_TOTAL == 0.0355
     assert federal.DESTATIS_ORIENTIERUNGSWERT_2026_EX_PFLEGE == 0.0303
+
+
+def test_edge_dominance_constant_is_set():
+    from vektor_alloc.edge import collector
+
+    assert collector.DOMINANCE_MAX_SHARE == 0.80
+    assert collector.MIN_K == 5

@@ -50,7 +50,8 @@ Before a single byte is written to `out_dir/`, `collector.py` runs hard fail-clo
 3. **Primary & Secondary Suppression (Anti-Differencing):** Every published cell covers `>= {k}` cases (`smallest_published_cell = {checks['smallest_published_cell']}`). Inside every additive partition, suppressed cells sum to `0` or `>= {k}` (`secondary_suppression = {checks['secondary_suppression']}`).
 4. **Fixed Non-Overlapping Export-Period Policy:** `{checks.get('export_period_policy', 'fixed_non_overlapping')}` (`release_period_check = {checks.get('release_period_check', 'passed')}`). Only fixed, non-overlapping windows (full quarters or full years) may be exported against a single installation-level `release_history.json` independent of `out_dir`; missing discharge windows fail closed, and changed re-exports of a previously released window (late coding/corrections) are refused via deterministic output fingerprinting unless DPO-approved (`--allow-changed-reexport`).
 5. **Cross-Table Parent Lock & Reconciliation:** `stay_bucket_parent_lock = {checks['stay_bucket_parent_lock']}`; `drg_detail_reconciles_to_lg_totals = {checks['drg_detail_reconciles_to_lg_totals']}`.
-6. **Manifest Count Protection & Key Leak Check:** `case_keys_in_output = {checks['case_keys_in_output']}`. Counts `1..{k - 1}` are masked as `<{k}` and counts `>= {k}` are rounded to multiples of 5 inside `manifest.json`.
+6. **Metric Outlier Dominance Rule (`sum_icu_days`, `sum_ventilation_hours`):** `{checks.get('metric_dominance_rule', 'passed')}`. Whenever a positive ICU or ventilation sum is driven by fewer than `k` positive cases or a single case accounts for `> 80%` of the cell total, that metric sum is suppressed to `NULL` to block single-patient outlier inference.
+7. **Manifest Count Protection & Key Leak Check:** `case_keys_in_output = {checks['case_keys_in_output']}`. Counts `1..{k - 1}` are masked as `<{k}` and counts `>= {k}` are rounded to multiples of 5 inside `manifest.json`.
 
 ## 4. Exported Artifacts & Chain of Custody
 
@@ -58,12 +59,13 @@ Before a single byte is written to `out_dir/`, `collector.py` runs hard fail-clo
 |---|---:|---:|---|
 {out_rows}
 
-## 5. Residual Risks & Written Counsel Sign-Off Questions (Pre-Pilot Blocker)
+## 5. Legal Reference Points & DPO Sign-Off Checklist (Pre-Pilot Gate)
 
-1. **Legal Basis for On-Premise Anonymisation:** Confirm the legal basis under **Art. 9 Abs. 2 DSGVO** and applicable *Landeskrankenhausgesetz* for the anonymisation step itself on raw § 21 files.
-2. **Anonymity vs. Pseudonymity & § 393 SGB V / BSI C5 Fallback:** Confirm whether `out_dir/` qualifies as anonymous under DSGVO Art. 4 Nr. 1 / Recital 26. If classified as pseudonymous, **Art. 9 DSGVO**, an **AVV (Art. 28 DSGVO)**, and **§ 393 SGB V (BSI C5 attestation for cloud hosting)** apply to the backend.
-3. **Attribute Homogeneity & Continuous-Sum Dominance:** `k`-anonymity protects cell *counts*, not attribute homogeneity (e.g., if 100 % of cases in a published cell fall into `0_nights`, knowing a patient was treated there reveals that stay bucket; `--no-stay-buckets` disables it on request). Confirm whether `--k 10` and/or a `(p, q)` dominance rule on `sum_icu_days` / `sum_ventilation_hours` is required.
-4. **EU MDR & Competition Law:** Confirm EU MDR non-qualification (financial/capacity modeling only) and note that Engine P procurement benchmarking is strictly single-group internal (`§ 1 GWB` / `Art. 101 TFEU`).
+1. **Legal Basis for On-Premise Anonymisation (Stage 1):** Local execution by hospital staff is evaluated by the hospital DPO under **Art. 9 Abs. 2 lit. h DSGVO** / **§ 22 BDSG**, purpose-compatibility (**Art. 6 Abs. 4 DSGVO**), and the applicable **Landeskrankenhausgesetz**. For church-affiliated operators (*freigemeinnützige Träger*), the parallel provisions of **KDG** (Catholic) or **DSG-EKD** (Protestant) apply—exact statutory paragraphs to be verified by the hospital's DPO.
+2. **§ 203 StGB & Zero-Access Support Boundary:** Installation and execution occur exclusively via hospital personnel. Vektor-Alloc receives **no** remote access, screensharing, or logs containing raw § 21 rows or `local_audit.json`; technical support is performed solely on synthetic test data (any exceptional live troubleshooting requires prior written § 203 Abs. 3 StGB obligation and maintenance AVV).
+3. **Anonymity vs. Pseudonymity & § 393 SGB V (BSI C5) Fallback:** Confirm whether `out_dir/` qualifies as anonymous under **DSGVO Art. 4 Nr. 1 / Recital 26** (or parallel KDG/DSG-EKD rules). If classified as pseudonymous, **Art. 9 DSGVO**, an **AVV (Art. 28 DSGVO)**, and **§ 393 SGB V (BSI C5 for cloud hosting)** apply; full on-premise execution of the analytics engine remains available as fallback. Trade-secret confidentiality (**§ 2 GeschGehG**) applies regardless via NDA.
+4. **Conservative Pilot Options & Residual Attribute Homogeneity:** While the `(1, 80%)` + `>= k` positive-case dominance rule protects `sum_icu_days` and `sum_ventilation_hours`, `k`-anonymity does not prevent attribute homogeneity (e.g. 100% `0_nights` in a published cell). For initial pilots, DPOs may select **`--k 10`** and **`--no-stay-buckets`** as conservative defaults.
+5. **EU MDR & Competition Law:** Pure financial, capacity, and procurement simulation falls outside **EU MDR** (Regulation 2017/745); **Engine P** is technically locked to single-group internal benchmarking (**§ 1 GWB / Art. 101 TFEU**).
 
 *Full briefing:* `docs/PRIVACY_LEGAL_REVIEW_BRIEF.md` | *Auditable edge code:* `src/vektor_alloc/edge/collector.py`.
 """

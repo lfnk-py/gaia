@@ -42,7 +42,7 @@ from pathlib import Path
 
 import duckdb
 
-TOOL_VERSION = "0.3.1"
+TOOL_VERSION = "0.3.2"
 SCHEMA_VERSION = "vektor-alloc-edge-v0.3"
 MIN_K = 5
 DEFAULT_K = 5
@@ -50,6 +50,7 @@ MAX_SITES = 200
 SITE_PATTERN = "^[0-9]{9}$"
 DRG_PATTERN = "^[A-Z0-9][0-9]{2}[A-Z]$"
 EXPORT_PERIOD_POLICY = "fixed_non_overlapping"
+DOMINANCE_MAX_SHARE = 0.80  # (1, 80%) single-case dominance cap on continuous ICU/ventilation sums
 
 OUTPUT_COLUMNS = {
     "site_lg_year": [
@@ -616,21 +617,28 @@ def _stage_lg_structure(con, lg_structure_csv: Path, options: dict) -> dict:
 
 
 def _aggregate(con, k: int, has_catalog: bool, include_stay_buckets: bool = True) -> None:
+    k_int = int(k)
+    dom = float(DOMINANCE_MAX_SHARE)
     valued = "COUNT(*) FILTER (WHERE is_valued)" if has_catalog else "CAST(NULL AS BIGINT)"
     con.execute(f"""
         CREATE TEMP TABLE agg_lg AS
         SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year, service_group_code, care_setting,
                COUNT(*) AS n, {valued} AS n_valued,
                SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg,
-               CAST(SUM(los) AS BIGINT) AS sum_los, SUM(icu_days) AS sum_icu,
-               CAST(SUM(vent_hours) AS BIGINT) AS sum_vent
+               CAST(SUM(los) AS BIGINT) AS sum_los,
+               SUM(icu_days) AS sum_icu,
+               COUNT(*) FILTER (WHERE icu_days > 0) AS n_icu_pos,
+               MAX(icu_days) AS max_icu,
+               CAST(SUM(vent_hours) AS BIGINT) AS sum_vent,
+               COUNT(*) FILTER (WHERE vent_hours > 0) AS n_vent_pos,
+               MAX(vent_hours) AS max_vent
         FROM case_weights GROUP BY ALL
     """)
     con.execute(
         "CREATE TEMP TABLE lg_flagged AS "
-        + _suppression("agg_lg", ["site_id", "data_year", "care_setting"], ["service_group_code"], k)
+        + _suppression("agg_lg", ["site_id", "data_year", "care_setting"], ["service_group_code"], k_int)
     )
-    con.execute("""
+    con.execute(f"""
         CREATE TEMP TABLE out_site_lg_year AS
         SELECT site_id, data_year, service_group_code, care_setting,
             CASE WHEN suppressed THEN NULL ELSE n END AS case_count,
@@ -638,8 +646,12 @@ def _aggregate(con, k: int, has_catalog: bool, include_stay_buckets: bool = True
             CASE WHEN suppressed THEN NULL ELSE ROUND(sum_vbr, 4) END AS sum_vorhalte_br,
             CASE WHEN suppressed THEN NULL ELSE ROUND(sum_rdrg, 4) END AS sum_rdrg_br,
             CASE WHEN suppressed THEN NULL ELSE sum_los END AS sum_los_days,
-            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_icu, 2) END AS sum_icu_days,
-            CASE WHEN suppressed THEN NULL ELSE sum_vent END AS sum_ventilation_hours,
+            CASE WHEN suppressed
+                   OR (sum_icu > 0 AND (n_icu_pos < {k_int} OR max_icu > {dom} * sum_icu))
+                 THEN NULL ELSE ROUND(sum_icu, 2) END AS sum_icu_days,
+            CASE WHEN suppressed
+                   OR (sum_vent > 0 AND (n_vent_pos < {k_int} OR max_vent > {dom} * sum_vent))
+                 THEN NULL ELSE sum_vent END AS sum_ventilation_hours,
             suppressed AS is_suppressed
         FROM lg_flagged
         ORDER BY site_id, data_year, service_group_code, care_setting
@@ -818,6 +830,20 @@ def _privacy_checks(
         if stay_parent_leak:
             problems.append(f"{stay_parent_leak} stay_bucket rows published for a suppressed parent LG")
 
+    dom_violations = _fetch_one(con, """
+        SELECT COUNT(*) FROM out_site_lg_year o
+        JOIN lg_flagged l USING (site_id, data_year, service_group_code, care_setting)
+        WHERE NOT o.is_suppressed AND (
+            (o.sum_icu_days IS NOT NULL AND l.sum_icu > 0 AND (l.n_icu_pos < ? OR l.max_icu > ? * l.sum_icu))
+            OR (o.sum_ventilation_hours IS NOT NULL AND l.sum_vent > 0 AND (l.n_vent_pos < ? OR l.max_vent > ? * l.sum_vent))
+        )
+    """, [k_int, float(DOMINANCE_MAX_SHARE), k_int, float(DOMINANCE_MAX_SHARE)])[0]
+    if dom_violations:
+        problems.append(
+            f"{dom_violations} published LG rows violate the (1, {int(DOMINANCE_MAX_SHARE * 100)}%) "
+            "or >=k positive-case dominance rule on ICU/ventilation sums"
+        )
+
     leaked = _fetch_one(con, """
         SELECT COUNT(*) FROM (SELECT DISTINCT case_key FROM cases_typed) c
         WHERE c.case_key IN (
@@ -839,6 +865,7 @@ def _privacy_checks(
         "max_sites_allowed": MAX_SITES,
         "smallest_published_cell": smallest,
         "secondary_suppression": "passed",
+        "metric_dominance_rule": f"passed ((1, {int(DOMINANCE_MAX_SHARE * 100)}%) + >=k positive cases on sum_icu_days & sum_ventilation_hours)",
         "stay_bucket_parent_lock": "passed" if include_stay_buckets else "disabled_by_dpo_option",
         "drg_detail_reconciles_to_lg_totals": "passed",
         "case_keys_in_output": 0,

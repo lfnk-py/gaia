@@ -1,4 +1,4 @@
-# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.3.1`)
+# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.3.2`)
 
 **Purpose:** Formal technical briefing for review by a hospital *Datenschutzbeauftragter* (DPO)
 and external *Medizinrecht / Datenschutzrecht* legal counsel **prior to running the first live
@@ -57,11 +57,11 @@ network (`render_dpo_memo()` was moved out to `src/vektor_alloc/dpo_memo.py`):
 
 | Risk / Vector | Technical Control in `v0.3.0` | Residual Risk / Open Legal Question |
 | :--- | :--- | :--- |
-| **Legal basis for on-premise anonymisation itself** | Runs exclusively on hospital hardware by hospital IT; no external access. | **Must be confirmed by counsel:** Anonymising raw § 21 health data is itself a processing step requiring a legal basis under **Art. 9 Abs. 2 DSGVO** and the applicable **Landeskrankenhausgesetz** (e.g., LKHG BW, BayKrG). |
+| **Legal basis for on-premise anonymisation & § 203 StGB** | Runs exclusively on hospital hardware by hospital IT; contract excludes remote access to raw § 21 files or `local_audit.json` (support on synthetic data only). | **Must be confirmed by counsel / hospital DPO:** Legal basis under **Art. 9 Abs. 2 lit. h / Art. 6 Abs. 4 DSGVO**, applicable **Landeskrankenhausgesetz** (or **KDG / DSG-EKD** for church-affiliated hospitals), plus **§ 2 GeschGehG** NDA for anonymous business secrets. |
 | **Pseudonymous fallback (if export is deemed non-anonymous)** | Designed for full anonymisation (Recital 26 DSGVO). | **Must be assessed by counsel:** If a supervisory authority classifies the exported cubes as *pseudonymous* rather than anonymous, **Art. 9 DSGVO** and an **AVV (Art. 28 DSGVO)** reach the backend, and cloud hosting triggers **§ 393 SGB V** (mandatory **BSI C5** attestation). |
 | **Differencing across overlapping or corrected runs** | Export-period policy (`fixed_non_overlapping`) via installation-level `release_history.json` (independent of `out_dir`) + fail-closed missing-window guard + deterministic `output_fingerprint` check refusing changed re-exports. | Policy requires hospital IT to export only **fixed, non-overlapping periods** (full quarters or full calendar years) and preserve the installation-level `release_history.json` across runs (pass `--allow-changed-reexport` only after explicit DPO approval of a correction release). |
 | **Attribute homogeneity (`l`-diversity)** | **Not prevented by `k`-anonymity count suppression.** Available mitigations: omit `site_stay_bucket` completely (`--no-stay-buckets`), raise `--k` (e.g. `--k 10`), or document explicit DPO acceptance of the residual risk. | **Known residual risk:** If every patient in a published cell shares an attribute (e.g., 100 % `0_nights` stays in a small LG), knowing a patient was treated there reveals that attribute even when `n >= k`. |
-| **Continuous-sum outlier dominance** | Not yet implemented for `sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`. | Confirm with DPO/counsel whether a `(p, q)` or `(n, k)` dominance check or `--k 10` pilot default is required. |
+| **Continuous-sum outlier dominance** | Implemented `(1, 80%)` single-case dominance + `>= k` positive-case threshold on `sum_icu_days` and `sum_ventilation_hours` (suppressed to `NULL` if violated; verified fail-closed in `_privacy_checks()`). | Confirm with DPO/counsel whether `--k 10` pilot default or extension to `sum_vorhalte_br` is desired. |
 | **Physician re-identification** | `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are intentionally **not** exported. | Out of scope for v0.3. |
 | **Antitrust on procurement benchmarks (Engine P)** | `engine_p.price_dispersion()` enforces strictly single-group inputs (refuses >1 `group_id`). | Pooling purchase prices across independent hospital groups would exchange competitively sensitive data (**§ 1 GWB / Art. 101 TFEU**); requires formal antitrust clearance before any cross-client benchmark is ever built. |
 

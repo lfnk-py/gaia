@@ -182,3 +182,67 @@ def test_belegabteilung_routing_lg_structure_and_external_dpo_memo(tmp_path, fix
 
     memo = dpo_memo.render_dpo_memo(run.manifest, organization="Modellverbund Test")
     assert "Art. 9 Abs. 2 DSGVO" in memo and "§ 393 SGB V" in memo and "CASE-BA-000" not in memo
+
+
+def test_dominance_rule_suppresses_single_outlier_and_few_positive_cases(tmp_path):
+    """(1, 80%) + >=k positive-case dominance rule protects sum_icu_days & sum_ventilation_hours."""
+    fall_csv = tmp_path / "fall_dom.csv"
+    with fall_csv.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(synth.FALL_HEADER)
+
+        def _add(idx: int, lg: str, icu: str, vent: str):
+            row = [""] * len(synth.FALL_HEADER)
+            row[synth.FALL_HEADER.index("IK")] = "990000001"
+            row[synth.FALL_HEADER.index("Entlassender-Standort")] = "990000101"
+            row[synth.FALL_HEADER.index("Entgeltbereich")] = "DRG"
+            row[synth.FALL_HEADER.index("KH-internes-Kennzeichen")] = f"DOM-{idx:04d}"
+            row[synth.FALL_HEADER.index("Aufnahmedatum")] = "202602010800"
+            row[synth.FALL_HEADER.index("Entlassungsdatum")] = "202602101800"
+            row[synth.FALL_HEADER.index("Leistungsgruppe")] = lg
+            row[synth.FALL_HEADER.index("Verweildauer-Intensiv")] = icu
+            row[synth.FALL_HEADER.index("Beatmungsstunden")] = vent
+            w.writerow(row)
+
+        seq = 0
+        # LG001: 5 cases with 0 ICU/vent + 1 outlier with 15 ICU days & 420 vent hours -> both MUST be NULL
+        for _ in range(5):
+            seq += 1
+            _add(seq, "LG001", "0", "0")
+        seq += 1
+        _add(seq, "LG001", "15", "420")
+
+        # LG014: 5 cases with 10 vent hours + 1 outlier with 500 vent hours (500 > 80% of 550) -> vent NULL, ICU 0.0
+        for _ in range(5):
+            seq += 1
+            _add(seq, "LG014", "0", "10")
+        seq += 1
+        _add(seq, "LG014", "0", "500")
+
+        # LG064: 6 balanced ICU cases (3 ICU days, 20 vent hours each) -> both MUST be published (18.0 & 120)
+        for _ in range(6):
+            seq += 1
+            _add(seq, "LG064", "3", "20")
+
+    out_dir = tmp_path / "out_dom"
+    run = run_collector(fall_csv, out_dir, history_path=tmp_path / "h_dom.json")
+    assert "passed" in run.manifest["privacy_checks"]["metric_dominance_rule"]
+
+    lg = _read_parquet(out_dir / "site_lg_year.parquet").set_index("service_group_code")
+    # LG001: cell count published (6), but single-patient ICU & vent sums suppressed to NULL
+    assert int(lg.loc["LG001", "case_count"]) == 6
+    assert lg.loc["LG001", "sum_icu_days"] != lg.loc["LG001", "sum_icu_days"]  # NaN / NULL
+    assert lg.loc["LG001", "sum_ventilation_hours"] != lg.loc["LG001", "sum_ventilation_hours"]
+
+    # LG014: 6 positive vent cases, but one outlier >80% of total -> vent suppressed to NULL; zero ICU stays 0.0
+    assert int(lg.loc["LG014", "case_count"]) == 6
+    assert lg.loc["LG014", "sum_icu_days"] == pytest.approx(0.0)
+    assert lg.loc["LG014", "sum_ventilation_hours"] != lg.loc["LG014", "sum_ventilation_hours"]
+
+    # LG064: balanced >=k positive cases with max <=80% -> both sums published cleanly
+    assert lg.loc["LG064", "sum_icu_days"] == pytest.approx(18.0)
+    assert int(lg.loc["LG064", "sum_ventilation_hours"]) == 120
+
+    memo = dpo_memo.render_dpo_memo(run.manifest, organization="Modellverbund Dominance")
+    for token in ("(1, 80%)", "Art. 6 Abs. 4 DSGVO", "KDG", "DSG-EKD", "§ 203 StGB"):
+        assert token in memo
