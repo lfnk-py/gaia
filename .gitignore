@@ -7,3 +7,7 @@ __pycache__/
 *.duckdb
 *.duckdb.wal
 vektor_bundle.txt
+
+.coverage
+.ruff_cache/
+
