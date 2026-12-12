@@ -148,6 +148,9 @@ def run(workdir: Path, inek_dir: Path | None = None, force: bool = False) -> dic
     economics, lg_rules, site_table, retention = synth.consolidation_inputs(
         warehouse.client_units(con, BASIS_YEAR), lbfw)
     site_icu_tiers = dict(zip(site_table["site_id"], site_table["icu_tier"]))
+    site_table["emergency_tier"] = site_table["icu_tier"].map(
+        lambda t: "none" if pd.isna(t) or not t else ("Erweitert" if t == "Hochkomplex" else "Basis")
+    )
     gaps = anlage1.site_requirement_gaps(portfolio, site_icu_tiers=site_icu_tiers)
     settings = consolidation.Settings(
         cost_per_specialist_fte=synth.COST_PER_SPECIALIST_FTE_ILLUSTRATIVE, retention=retention,

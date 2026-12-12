@@ -66,9 +66,8 @@ def _two_site_setup(
     if icu_tier_a is not None or icu_tier_b is not None:
         site_rows[0]["icu_tier"] = icu_tier_a
         site_rows[1]["icu_tier"] = icu_tier_b
-    if emergency_tier_a is not None or emergency_tier_b is not None:
-        site_rows[0]["emergency_tier"] = emergency_tier_a
-        site_rows[1]["emergency_tier"] = emergency_tier_b
+    site_rows[0]["emergency_tier"] = "none" if emergency_tier_a is None else emergency_tier_a
+    site_rows[1]["emergency_tier"] = "none" if emergency_tier_b is None else emergency_tier_b
     return pd.DataFrame(rows), pots, pd.DataFrame(economics), rules, pd.DataFrame(site_rows)
 
 
@@ -208,3 +207,29 @@ def test_icu_tier_enforced_by_default_and_soft_mode_warns():
     assert soft_res.units.set_index("site_id").loc["A", "keep"]
     assert not (soft_res.flows["to_site"] == "A").any()
     assert any("Ausnahmegenehmigung" in w for w in soft_res.warnings)
+
+
+def test_lock_core_and_deduction_60_fail_closed_without_emergency_tier():
+    market, pots, econ, rules, sites = _two_site_setup()
+    sites_no_col = sites.drop(columns=["emergency_tier"])
+    with pytest.raises(ValueError, match="explicit 'emergency_tier' column"):
+        optimise(
+            market, pots, LBFW, econ, rules, sites_no_col,
+            Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, emergency_tier_policy="lock_core"),
+            ONE_SCENARIO,
+        )
+    sites_blank = sites.copy()
+    sites_blank.loc[sites_blank["site_id"] == "B", "emergency_tier"] = None
+    with pytest.raises(ValueError, match="Invalid or missing emergency_tier"):
+        optimise(
+            market, pots, LBFW, econ, rules, sites_blank,
+            Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, emergency_tier_policy="lock_core"),
+            ONE_SCENARIO,
+        )
+    # Explicit emergency_tier_policy='ignore' still runs when column is absent, with a warning
+    res_ign = optimise(
+        market, pots, LBFW, econ, rules, sites_no_col,
+        Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, emergency_tier_policy="ignore"),
+        ONE_SCENARIO,
+    )
+    assert res_ign.status == "Optimal"

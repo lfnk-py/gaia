@@ -1,5 +1,6 @@
-"""Edge Collector v0.3 security hardening: k>=5 floor, nested-dir rejection, spill cleanup,
-overlapping-period rejection, optional stay_bucket suppression, BA routing, and external DPO memo."""
+"""Edge Collector v0.3.1 security hardening: k>=5 floor, nested-dir rejection, installation-level
+release history across distinct out_dirs, fail-closed missing window, changed re-export refusal,
+spill cleanup, optional stay_bucket suppression, BA routing, and external DPO memo."""
 
 from __future__ import annotations
 
@@ -26,8 +27,8 @@ def _write_simple_fall(path, dis_dates: list[str], site_id: str = "990000101"):
             row[synth.FALL_HEADER.index("Entlassender-Standort")] = site_id
             row[synth.FALL_HEADER.index("Entgeltbereich")] = "DRG"
             row[synth.FALL_HEADER.index("KH-internes-Kennzeichen")] = f"C-{i:04d}"
-            row[synth.FALL_HEADER.index("Aufnahmedatum")] = dis[:8] + "0800"
-            row[synth.FALL_HEADER.index("Entlassungsdatum")] = dis[:8] + "1800"
+            row[synth.FALL_HEADER.index("Aufnahmedatum")] = (dis[:8] + "0800") if dis else ""
+            row[synth.FALL_HEADER.index("Entlassungsdatum")] = (dis[:8] + "1800") if dis else ""
             row[synth.FALL_HEADER.index("Leistungsgruppe")] = "LG001"
             w.writerow(row)
 
@@ -38,7 +39,7 @@ def test_k_below_5_is_refused(tmp_path, hospital_files):
             run_collector(hospital_files["fall"], tmp_path / f"out_{bad_k}", k=bad_k)
 
 
-def test_nested_or_equal_local_and_out_dirs_are_refused(tmp_path, hospital_files):
+def test_nested_or_equal_dirs_and_history_inside_out_are_refused(tmp_path, hospital_files):
     out = tmp_path / "export"
     with pytest.raises(ValueError, match="differ"):
         run_collector(hospital_files["fall"], out, local_dir=out)
@@ -46,31 +47,69 @@ def test_nested_or_equal_local_and_out_dirs_are_refused(tmp_path, hospital_files
         run_collector(hospital_files["fall"], out, local_dir=out / "nested_local")
     with pytest.raises(ValueError, match="inside local_dir"):
         run_collector(hospital_files["fall"], tmp_path / "local" / "nested_out", local_dir=tmp_path / "local")
+    with pytest.raises(ValueError, match="history_path must not be inside out_dir"):
+        run_collector(hospital_files["fall"], out, history_path=out / "release_history.json")
 
 
-def test_spill_directory_is_removed_and_overlapping_periods_are_blocked(tmp_path):
-    local_dir = tmp_path / "local"
-    fall_jan_may = tmp_path / "fall_jan_may.csv"
-    fall_jan_jun = tmp_path / "fall_jan_jun.csv"
-    fall_q3 = tmp_path / "fall_q3.csv"
+def test_two_runs_into_different_out_dirs_share_installation_history_and_block_overlap(tmp_path, monkeypatch):
+    """Exporting into export_2026_06 after export_2026_05 must share the installation history and fail closed."""
+    inst_history = tmp_path / "state" / "release_history.json"
+    monkeypatch.setenv("VEKTOR_EDGE_HISTORY", str(inst_history))
 
-    _write_simple_fall(fall_jan_may, ["20250115"] * 5 + ["20250520"] * 5)
-    _write_simple_fall(fall_jan_jun, ["20250115"] * 5 + ["20250520"] * 5 + ["20250610"] * 5)
-    _write_simple_fall(fall_q3, ["20250715"] * 5 + ["20250920"] * 5)
+    fall_jan_may = tmp_path / "fall_2026_05.csv"
+    fall_jan_jun = tmp_path / "fall_2026_06.csv"
+    fall_q3 = tmp_path / "fall_2026_q3.csv"
 
-    run1 = run_collector(fall_jan_may, tmp_path / "out1", local_dir=local_dir)
-    assert not (local_dir / ".duckdb_tmp").exists()
+    _write_simple_fall(fall_jan_may, ["20260115"] * 5 + ["20260520"] * 5)
+    _write_simple_fall(fall_jan_jun, ["20260115"] * 5 + ["20260520"] * 5 + ["20260610"] * 5)
+    _write_simple_fall(fall_q3, ["20260715"] * 5 + ["20260920"] * 5)
+
+    # Run 1 into export_2026_05 (no local_dir or history_path passed!)
+    run1 = run_collector(fall_jan_may, tmp_path / "export_2026_05")
+    assert inst_history.exists()
+    assert not (run1.local_dir / ".duckdb_tmp").exists()
     assert run1.manifest["privacy_checks"]["release_period_check"] == "passed"
 
-    # Overlapping YTD window (Jan-Jun after Jan-May) must fail closed!
+    # Run 2 into a brand-new folder export_2026_06 -> must still be blocked by installation history!
     with pytest.raises(PrivacyCheckError, match="Overlapping export window"):
-        run_collector(fall_jan_jun, tmp_path / "out2", local_dir=local_dir)
+        run_collector(fall_jan_jun, tmp_path / "export_2026_06")
 
-    # Exact re-export of the same period is allowed; disjoint period (Jul-Sep) is also allowed.
-    run_same = run_collector(fall_jan_may, tmp_path / "out1_re", local_dir=local_dir)
-    assert run_same.manifest["privacy_checks"]["release_period_check"] == "passed"
-    run_q3 = run_collector(fall_q3, tmp_path / "out3", local_dir=local_dir)
+    # Disjoint Q3 export into export_2026_q3 succeeds cleanly
+    run_q3 = run_collector(fall_q3, tmp_path / "export_2026_q3")
     assert run_q3.manifest["privacy_checks"]["release_period_check"] == "passed"
+
+
+def test_changed_reexport_of_released_window_blocked_and_missing_dates_fail_closed(tmp_path):
+    hist = tmp_path / "release_history.json"
+    fall_v1 = tmp_path / "fall_v1.csv"
+    fall_v2 = tmp_path / "fall_v2.csv"
+    fall_bad_dates = tmp_path / "fall_bad_dates.csv"
+
+    _write_simple_fall(fall_v1, ["20260115"] * 6 + ["20260320"] * 6)
+    # Late coding adds 1 case inside the exact same 2026-01..2026-03 window
+    _write_simple_fall(fall_v2, ["20260115"] * 7 + ["20260320"] * 6)
+    _write_simple_fall(fall_bad_dates, ["BADDATE"] * 6)
+
+    # Unparseable discharge dates -> export window cannot be determined -> fail closed!
+    with pytest.raises(PrivacyCheckError, match="Export period window cannot be determined"):
+        run_collector(fall_bad_dates, tmp_path / "out_bad", history_path=hist)
+
+    # First release passes
+    r1 = run_collector(fall_v1, tmp_path / "out_v1", history_path=hist)
+    assert r1.manifest["privacy_checks"]["release_period_check"] == "passed"
+
+    # Exact identical re-export passes cleanly
+    r1_again = run_collector(fall_v1, tmp_path / "out_v1_copy", history_path=hist)
+    assert r1_again.manifest["privacy_checks"]["release_period_check"] == "reexport_identical"
+
+    # Changed re-export of the same window (late coding) is refused by fingerprint guard!
+    with pytest.raises(PrivacyCheckError, match="Changed re-export"):
+        run_collector(fall_v2, tmp_path / "out_v2_blocked", history_path=hist)
+    assert not (tmp_path / "out_v2_blocked" / "site_lg_year.parquet").exists()
+
+    # DPO-approved correction release succeeds and logs status
+    r2_ok = run_collector(fall_v2, tmp_path / "out_v2_approved", history_path=hist, allow_changed_reexport=True)
+    assert r2_ok.manifest["privacy_checks"]["release_period_check"] == "dpo_approved_correction"
 
 
 def test_stay_bucket_suppression_parent_lock_and_dpo_disable(edge_run, tmp_path, hospital_files):
@@ -85,9 +124,10 @@ def test_stay_bucket_suppression_parent_lock_and_dpo_disable(edge_run, tmp_path,
     )
     assert not (merged["is_suppressed_lg"] & ~merged["is_suppressed_stay"]).any()
 
-    # DPO switch: omit stay_bucket completely
     out_no_stay = tmp_path / "no_stay"
-    run = run_collector(hospital_files["fall"], out_no_stay, include_stay_buckets=False)
+    run = run_collector(
+        hospital_files["fall"], out_no_stay, include_stay_buckets=False, history_path=tmp_path / "h_no_stay.json"
+    )
     assert not (out_no_stay / "site_stay_bucket.parquet").exists()
     assert run.manifest["privacy_checks"]["stay_bucket_parent_lock"] == "disabled_by_dpo_option"
 
@@ -132,6 +172,7 @@ def test_belegabteilung_routing_lg_structure_and_external_dpo_memo(tmp_path, fix
     run = run_collector(
         fall_csv, out_dir, grouping_csv, fixture_catalog_csv,
         beleg_catalog_csv=ba_csv, lg_structure_csv=lg_struct_csv,
+        history_path=tmp_path / "h_ba.json",
     )
     lg = _read_parquet(out_dir / "site_lg_year.parquet")
     expected_vbr = 10 * round(synth.FIXTURE_CATALOG["F62C"]["vorhalte_br"] * 0.5, 4)

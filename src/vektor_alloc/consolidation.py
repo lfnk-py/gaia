@@ -45,6 +45,8 @@ RULE_COLUMNS = ["service_group_code", "min_specialist_fte", "cases_per_specialis
 # G-BA gestuftes System von Notfallstrukturen (§ 136c Abs. 4 SGB V)
 EMERGENCY_CORE_LGS = ("LG001", "LG014", "LG064")
 EMERGENCY_TIERS_ACTIVE = frozenset({"basis", "erweitert", "umfassend"})
+EMERGENCY_TIERS_NONE = frozenset({"none", "keine", "nicht", "nicht teilnehmend"})
+EMERGENCY_TIERS_VALID = EMERGENCY_TIERS_ACTIVE | EMERGENCY_TIERS_NONE
 EMERGENCY_NON_PARTICIPATION_DEDUCTION_EUR = 60.0
 
 
@@ -361,7 +363,26 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
         if settings.max_growth is not None:
             prob += treated[u] <= (1.0 + settings.max_growth) * m.cases_prev[u] * z[u]
 
-    # G-BA Notfallstufen protection (§ 136c Abs. 4 SGB V)
+    # G-BA Notfallstufen protection (§ 136c Abs. 4 SGB V) — fail closed under lock_core / deduction_60
+    if settings.emergency_tier_policy in {"lock_core", "deduction_60"}:
+        if not site_emergency_tiers:
+            raise ValueError(
+                f"sites must include an explicit 'emergency_tier' column when emergency_tier_policy="
+                f"{settings.emergency_tier_policy!r} (use 'none' for sites without a G-BA emergency tier, "
+                "or set emergency_tier_policy='ignore' explicitly)"
+            )
+        missing_or_bad = []
+        for s in m.sites_unique:
+            raw_tier = site_emergency_tiers.get(s)
+            norm = "" if raw_tier is None else raw_tier.strip().lower()
+            if norm not in EMERGENCY_TIERS_VALID:
+                missing_or_bad.append(f"{s}={raw_tier!r}")
+        if missing_or_bad:
+            raise ValueError(
+                "Invalid or missing emergency_tier for client site(s) "
+                f"{', '.join(missing_or_bad)}; expected one of {sorted(EMERGENCY_TIERS_VALID)}"
+            )
+
     em_sites: dict[str, list[int]] = {}
     if site_emergency_tiers:
         for s in m.sites_unique:

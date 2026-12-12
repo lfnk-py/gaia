@@ -33,10 +33,15 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 TARGET_YEAR = 2027
 BASIS_YEAR = 2025
 
-# Statutory 2027 Veränderungswert DRG under § 9 Abs. 1b KHEntgG (BGBl. 2026 I Nr. 228, GKV-BStabG
-# of 24.07.2026), tying 2027-2029 directly to BMG § 71 Abs. 3 SGB V Veränderungsrate (3.42 %,
-# published 04.09.2026; Destatis Orientierungswert has no effect for 2027).
+# Statutory 2027 Veränderungswert DRG under § 9 Abs. 1b KHEntgG as amended by the
+# GKV-Beitragssatzstabilisierungsgesetz (GKV-BStabG of 24.07.2026, BGBl. 2026 I Nr. 228 of
+# 29.07.2026): for 2027-2029 the Veränderungswert equals the BMG § 71 Abs. 3 SGB V
+# Veränderungsrate (3.42 % for 2027, published 04.09.2026). Per GKV-Spitzenverband, Destatis's
+# Orientierungswert published 30.09.2026 (3.55 % incl. Pflege / 3.03 % ex-Pflege) has no effect
+# for 2027; the min(Veränderungsrate, Orientierungswert) cap takes effect from 2030.
 VERAENDERUNGSWERT_2027_STATUTORY = 0.0342
+DESTATIS_ORIENTIERUNGSWERT_2026_TOTAL = 0.0355
+DESTATIS_ORIENTIERUNGSWERT_2026_EX_PFLEGE = 0.0303
 
 # Illustrative synthetic demo assumption for KAG 4-6 medical supply spend as share of DRG revenue.
 DEMO_SUPPLY_SPEND_SHARE_ILLUSTRATIVE = 0.17
@@ -162,6 +167,9 @@ def run_state_demo(
     lg_struct_csv = _write_lg_structure_csv(hospital_dir / "Krankenhausstruktur_Leistungsgruppen.csv", config.sites_spec)
 
     edge_out = workdir / "edge_out"
+    demo_history = workdir / "_demo_release_history.json"
+    if force and demo_history.exists():
+        demo_history.unlink()
     collector_run = run_collector(
         hospital_dir / "Fall.csv",
         edge_out,
@@ -170,6 +178,7 @@ def run_state_demo(
         beleg_catalog_csv=ba_csv,
         lg_structure_csv=lg_struct_csv,
         audit_csv=True,
+        history_path=demo_history,
     )
     dpo_memo_path = edge_out / "dpo_anonymization_memo.md"
     dpo_memo_path.write_text(
@@ -300,12 +309,14 @@ def run_state_demo(
         units_df = warehouse.client_units(con, BASIS_YEAR)
         economics, lg_rules, site_table, _ = synth.consolidation_inputs(units_df, lbfw, seed=config.seed)
 
+        # Do NOT auto-load InEK Report-Browser files into prospect-facing demo briefs until InEK
+        # commercial usage terms are cleared by counsel (DATA_LICENSES.md). Require explicit --cost-matrix.
         resolved_cm = (
             Path(cost_matrix_path)
             if cost_matrix_path is not None and Path(cost_matrix_path).exists()
-            else (cost_matrix.find_report_browser_cost_file(inek_folder, department="HA") if inek_folder.exists() else None)
+            else None
         )
-        cost_source = "Illustrative synthetic LG cost ratios (no InEK Report-Browser file found)"
+        cost_source = "Illustrative synthetic LG cost ratios (pass --cost-matrix explicitly after InEK terms clearance)"
         if resolved_cm is not None:
             cm = cost_matrix.read_cost_matrix(
                 resolved_cm,

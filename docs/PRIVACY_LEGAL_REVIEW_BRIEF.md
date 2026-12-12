@@ -1,4 +1,4 @@
-# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.3.0`)
+# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.3.1`)
 
 **Purpose:** Formal technical briefing for review by a hospital *Datenschutzbeauftragter* (DPO)
 and external *Medizinrecht / Datenschutzrecht* legal counsel **prior to running the first live
@@ -29,7 +29,7 @@ sign-off is obtained on the questions in Section 4.
 |                     |                        |
 |                     v                        |     (dpo_memo.py runs OUTSIDE edge/
 |  <out_dir>_local/local_audit.json            |      strictly on manifest.json alone)
-|  + release_history.json (NEVER leaves site)  |
+|  (NEVER leaves site)                         |
 +----------------------------------------------+
 ```
 
@@ -44,7 +44,7 @@ network (`render_dpo_memo()` was moved out to `src/vektor_alloc/dpo_memo.py`):
    * **Hard `k >= 5` Floor (`MIN_K = 5`):** Both Python API and CLI refuse any `--k` below `5`.
    * **Directory Isolation Guard (`Path.is_relative_to`):** Refuses `local_dir == out_dir`, `local_dir` inside `out_dir`, and `out_dir` inside `local_dir`, preventing `local_audit.json` from ever shipping with `out_dir/`.
    * **Protected DuckDB Spill Directory:** Configures DuckDB `temp_directory` inside `<local_dir>/.duckdb_tmp` (owner-restricted) and unconditionally removes it in `finally:` so out-of-memory spills never drop case-level rows into the working directory.
-   * **Non-Overlapping Export-Period Rule:** Tracks exported `(site_id, discharge_month_first, discharge_month_last)` windows in `<local_dir>/release_history.json`. Exporting an overlapping period (e.g., YTD Jan–May followed by YTD Jan–June, which would permit subtraction attacks) raises `PrivacyCheckError` unless the exact same period is re-exported cleanly or non-overlapping full quarters/years are exported.
+   * **Installation-Level Non-Overlapping Export-Period & Fingerprint Guard:** Tracks exported `(site_id, discharge_month_first, discharge_month_last, output_fingerprint)` in a single installation-level `release_history.json` (`--history` / OS state folder, independent of `out_dir` and refused inside `out_dir`). Fails closed if discharge months are missing/unparseable; rejects overlapping periods across separate export folders (e.g. `export_2026_06` after `export_2026_05`); and refuses changed re-exports of a previously released window (late coding/corrections) unless DPO-approved via `--allow-changed-reexport`.
    * **Column Allow-List & Unread PII:** 25 PII columns (`Versicherten-ID`, `Patientennummer`, `Geburtsjahr`, `Geburtsmonat`, `Geschlecht`, `PLZ`, `Wohnort`, `IK-der-Krankenkasse`, etc.) are never read. `KH-internes-Kennzeichen` is used solely for the in-memory join to `grouping.csv` and verified absent from all outputs.
    * **Six Fail-Closed Assertions (`PrivacyCheckError`):** Allow-listed columns, 9-digit `Standortnummer` sanity guard (`<= 200` sites), primary `k >= 5`, anti-differencing secondary suppression across every additive partition, `stay_bucket` parent-LG suppression lock, DRG-to-LG reconciliation, and zero leaked case keys.
    * **Manifest Count Protection (`protect_count`):** Masks `1..k-1` as `"<k"` and rounds `>= k` counts to multiples of 5 inside `manifest.json`.
@@ -59,8 +59,8 @@ network (`render_dpo_memo()` was moved out to `src/vektor_alloc/dpo_memo.py`):
 | :--- | :--- | :--- |
 | **Legal basis for on-premise anonymisation itself** | Runs exclusively on hospital hardware by hospital IT; no external access. | **Must be confirmed by counsel:** Anonymising raw § 21 health data is itself a processing step requiring a legal basis under **Art. 9 Abs. 2 DSGVO** and the applicable **Landeskrankenhausgesetz** (e.g., LKHG BW, BayKrG). |
 | **Pseudonymous fallback (if export is deemed non-anonymous)** | Designed for full anonymisation (Recital 26 DSGVO). | **Must be assessed by counsel:** If a supervisory authority classifies the exported cubes as *pseudonymous* rather than anonymous, **Art. 9 DSGVO** and an **AVV (Art. 28 DSGVO)** reach the backend, and cloud hosting triggers **§ 393 SGB V** (mandatory **BSI C5** attestation). |
-| **Differencing across overlapping runs** | Export-period policy (`fixed_non_overlapping`) + `local_dir/release_history.json` overlap rejection. | Policy requires hospital IT to export only **fixed, non-overlapping periods** (full quarters or full calendar years) and preserve `local_dir/release_history.json` across runs. |
-| **Attribute homogeneity (`l`-diversity)** | Primary + secondary `k >= 5` suppression on cell counts; `stay_bucket` inherits parent-LG suppression. | **Known residual risk:** `k`-anonymity protects cell *counts*, not attribute homogeneity. If every patient in a published cell shares an attribute (e.g., 100 % `0_nights` stays in a small LG), knowing a patient was treated there reveals that attribute. Option `--no-stay-buckets` disables the stay-bucket export if a DPO requests it. |
+| **Differencing across overlapping or corrected runs** | Export-period policy (`fixed_non_overlapping`) via installation-level `release_history.json` (independent of `out_dir`) + fail-closed missing-window guard + deterministic `output_fingerprint` check refusing changed re-exports. | Policy requires hospital IT to export only **fixed, non-overlapping periods** (full quarters or full calendar years) and preserve the installation-level `release_history.json` across runs (pass `--allow-changed-reexport` only after explicit DPO approval of a correction release). |
+| **Attribute homogeneity (`l`-diversity)** | **Not prevented by `k`-anonymity count suppression.** Available mitigations: omit `site_stay_bucket` completely (`--no-stay-buckets`), raise `--k` (e.g. `--k 10`), or document explicit DPO acceptance of the residual risk. | **Known residual risk:** If every patient in a published cell shares an attribute (e.g., 100 % `0_nights` stays in a small LG), knowing a patient was treated there reveals that attribute even when `n >= k`. |
 | **Continuous-sum outlier dominance** | Not yet implemented for `sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`. | Confirm with DPO/counsel whether a `(p, q)` or `(n, k)` dominance check or `--k 10` pilot default is required. |
 | **Physician re-identification** | `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are intentionally **not** exported. | Out of scope for v0.3. |
 | **Antitrust on procurement benchmarks (Engine P)** | `engine_p.price_dispersion()` enforces strictly single-group inputs (refuses >1 `group_id`). | Pooling purchase prices across independent hospital groups would exchange competitively sensitive data (**§ 1 GWB / Art. 101 TFEU**); requires formal antitrust clearance before any cross-client benchmark is ever built. |

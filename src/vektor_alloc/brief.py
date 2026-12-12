@@ -402,7 +402,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Vektor-Alloc — Executive CFO Brief (v0.3.0)</title>
+<title>Vektor-Alloc — Executive CFO Brief (v0.3.1)</title>
 <style>
   :root {
     --bg: #f6f7f9; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --border: #e2e8f0;
@@ -473,7 +473,7 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
     <div class="brand">
       <h1>Vektor-Alloc</h1>
       <span id="landBadge" class="badge">DE</span>
-      <span class="badge" style="background:#f1f5f9;color:#334155;">v0.3.0</span>
+      <span class="badge" style="background:#f1f5f9;color:#334155;">v0.3.1</span>
     </div>
     <div class="controls">
       <div class="segmented" role="tablist">
@@ -572,12 +572,13 @@ _HTML_TEMPLATE = """<!DOCTYPE html>
   </div>
 </main>
 <footer>
-  <span>Vektor-Alloc v0.3.0 — Generated directly from dashboard JSON (zero drift)</span>
+  <span>Vektor-Alloc v0.3.1 — Generated directly from dashboard JSON (zero drift)</span>
   <span>Governance: DATA_LICENSES.md &amp; docs/PRIVACY_LEGAL_REVIEW_BRIEF.md</span>
 </footer>
 <script id="vektor-payload" type="application/json">__PAYLOAD_JSON__</script>
 <script>
 let DATA = JSON.parse(document.getElementById("vektor-payload").textContent);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[ch]));
 const eur = v => (v == null || isNaN(v)) ? "n/a" : new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
 const eurM = v => `${v > 0 ? "+" : ""}${(v / 1e6).toFixed(2).replace(".", ",")} Mio. €`;
 const pct = v => (v == null || isNaN(v)) ? "n/a" : `${(v * 100).toFixed(1).replace(".", ",")} %`;
@@ -601,20 +602,20 @@ function renderStep(idx) {
   document.getElementById("stepGain").textContent = `+${eur(step.gain_eur)} / yr`;
   const ul = document.getElementById("stepList");
   const items = step.all_closed_human || [];
-  ul.innerHTML = items.length ? items.map((l, i) => `<li><span>${i + 1}. ${l}</span><span class="pill neg">Propose Closure</span></li>`).join("")
+  ul.innerHTML = items.length ? items.map((l, i) => `<li><span>${i + 1}. ${esc(l)}</span><span class="pill neg">Propose Closure</span></li>`).join("")
     : `<li><span>Status quo — all units remain open.</span><span class="pill neutral">Baseline</span></li>`;
 }
 function renderMap() {
   const svg = document.getElementById("networkSvg"); const sites = DATA.sites || [];
   if (!sites.length) { svg.innerHTML = ""; return; }
-  const lats = sites.map(s => s.lat), lons = sites.map(s => s.lon);
+  const lats = sites.map(s => Number(s.lat) || 0), lons = sites.map(s => Number(s.lon) || 0);
   const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons);
   const padX = 75, padY = 42, W = 520, H = 270;
   const pos = {};
   sites.forEach(s => {
     pos[s.site_id] = {
-      x: maxLon === minLon ? W / 2 : padX + ((s.lon - minLon) / (maxLon - minLon)) * (W - 2 * padX),
-      y: maxLat === minLat ? H / 2 : H - padY - ((s.lat - minLat) / (maxLat - minLat)) * (H - 2 * padY)
+      x: maxLon === minLon ? W / 2 : padX + (((Number(s.lon) || 0) - minLon) / (maxLon - minLon)) * (W - 2 * padX),
+      y: maxLat === minLat ? H / 2 : H - padY - (((Number(s.lat) || 0) - minLat) / (maxLat - minLat)) * (H - 2 * padY)
     };
   });
   let lines = "";
@@ -623,17 +624,17 @@ function renderMap() {
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     lines += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" />`;
     lines += `<rect x="${mx - 36}" y="${my - 10}" width="72" height="19" rx="4" fill="#ffffff" stroke="#e2e8f0" />`;
-    lines += `<text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${r.road_km} km · ${Math.round(r.retention * 100)}%</text>`;
+    lines += `<text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${esc(r.road_km)} km · ${Math.round((Number(r.retention) || 0) * 100)}%</text>`;
   });
   let nodes = "";
   sites.forEach(s => {
     const p = pos[s.site_id]; const fill = s.site_open_after ? "#0f4c81" : "#b91c1c";
     nodes += `<circle cx="${p.x}" cy="${p.y}" r="10" fill="${fill}" stroke="#ffffff" stroke-width="2.5" />`;
-    nodes += `<text x="${p.x}" y="${p.y - 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">${s.city}</text>`;
-    nodes += `<text x="${p.x}" y="${p.y + 23}" text-anchor="middle" font-size="10" fill="#64748b">${s.site_open_after ? "Open · ICU " + s.icu_tier + " · ER " + s.emergency_tier : "Full-site consolidation proposal"}</text>`;
+    nodes += `<text x="${p.x}" y="${p.y - 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">${esc(s.city)}</text>`;
+    nodes += `<text x="${p.x}" y="${p.y + 23}" text-anchor="middle" font-size="10" fill="#64748b">${s.site_open_after ? "Open · ICU " + esc(s.icu_tier) + " · ER " + esc(s.emergency_tier) : "Full-site consolidation proposal"}</text>`;
   });
   svg.innerHTML = lines + nodes;
-  document.getElementById("siteCards").innerHTML = sites.map(s => `<div class="bar-row"><div class="bar-meta"><span><strong>${s.name}</strong></span><span>${s.site_open_after ? `Beds ${pct(s.bed_util_after)} · OR ${pct(s.or_util_after)}` : "Proposed site closure"}</span></div><div class="bar-track"><div class="bar-fill ${s.site_open_after ? "" : "closed"}" style="width:${Math.round((s.bed_util_after || 0) * 100)}%"></div></div></div>`).join("");
+  document.getElementById("siteCards").innerHTML = sites.map(s => `<div class="bar-row"><div class="bar-meta"><span><strong>${esc(s.name)}</strong></span><span>${s.site_open_after ? `Beds ${esc(pct(s.bed_util_after))} · OR ${esc(pct(s.or_util_after))}` : "Proposed site closure"}</span></div><div class="bar-track"><div class="bar-fill ${s.site_open_after ? "" : "closed"}" style="width:${Math.round((Number(s.bed_util_after) || 0) * 100)}%"></div></div></div>`).join("");
 }
 function renderPrivacy(elId) {
   const p = DATA.privacy || {};
@@ -641,11 +642,11 @@ function renderPrivacy(elId) {
     ["k-Anonymity Floor", `k >= ${p.k_threshold ?? 5}`],
     ["Secondary Suppression", p.secondary_suppression || "passed"],
     ["Export-Period Policy", p.export_period_policy || "fixed_non_overlapping"],
+    ["Release Check", p.release_period_check || "passed"],
     ["Stay-Bucket Lock", p.stay_bucket_parent_lock || "passed"],
-    ["DRG Reconciliation", p.drg_detail_reconciles_to_lg_totals || "passed"],
     ["Case Keys Leaked", String(p.case_keys_in_output ?? 0)]
   ];
-  document.getElementById(elId).innerHTML = tiles.map(([k, v]) => `<div class="audit-tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
+  document.getElementById(elId).innerHTML = tiles.map(([k, v]) => `<div class="audit-tile"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`).join("");
 }
 function renderAll() {
   const isSynth = DATA.is_synthetic_demo !== false;
@@ -653,7 +654,7 @@ function renderAll() {
   banner.classList.toggle("hidden", !isSynth);
   banner.textContent = DATA.disclaimer || "SYNTHETIC MODEL DEMONSTRATION";
   document.getElementById("landBadge").textContent = DATA.land || "DE";
-  document.getElementById("metaBar").innerHTML = `<span><strong>Portfolio:</strong> ${DATA.cluster_name || "–"}</span><span><strong>LBFW:</strong> ${(DATA.lbfw_eur || 0).toLocaleString("de-DE", { minimumFractionDigits: 2 })} € (${DATA.lbfw_label || ""})</span><span><strong>Cost Base:</strong> ${DATA.cost_source || "–"}</span><span><strong>Market:</strong> ${DATA.market_source || "–"}</span>`;
+  document.getElementById("metaBar").innerHTML = `<span><strong>Portfolio:</strong> ${esc(DATA.cluster_name || "–")}</span><span><strong>LBFW:</strong> ${esc((Number(DATA.lbfw_eur) || 0).toLocaleString("de-DE", { minimumFractionDigits: 2 }))} € (${esc(DATA.lbfw_label || "")})</span><span><strong>Cost Base:</strong> ${esc(DATA.cost_source || "–")}</span><span><strong>Market:</strong> ${esc(DATA.market_source || "–")}</span>`;
   const ma = DATA.model_assumptions || {};
   document.getElementById("approvalNotice").textContent = `${DATA.land_approval_note || ""} | Emergency-tier policy: ${ma.emergency_tier_policy || "lock_core"} | Transition cost: ${eur(ma.transition_cost_per_closed_unit_eur)}/closed unit/yr.`;
   const h = DATA.headline || {};
@@ -661,21 +662,21 @@ function renderAll() {
   document.getElementById("kpiUpsideSub").textContent = `Worst-case EBITDA: ${eur(h.worst_case_ebitda_sq_eur)} → ${eur(h.worst_case_ebitda_plan_eur)} (net released OH: ${eur(h.net_released_overhead_eur || 0)})`;
   const pMax = h.procurement_max_gap_p10_eur ?? h.procurement_recoverable_eur ?? 0;
   document.getElementById("kpiProc").textContent = `${eurM(pMax)} / yr (max)`;
-  document.getElementById("kpiProcSub").textContent = `Realistic 40–60% capture: ${eur(h.procurement_realistic_low_eur ?? pMax * 0.4)}–${eur(h.procurement_realistic_high_eur ?? pMax * 0.6)}/yr (${pct(h.procurement_pct)} of ${eur(h.procurement_spend_eur)})`;
+  document.getElementById("kpiProcSub").textContent = `Illustrative 40–60% capture: ${eur(h.procurement_realistic_low_eur ?? pMax * 0.4)}–${eur(h.procurement_realistic_high_eur ?? pMax * 0.6)}/yr (${pct(h.procurement_pct)} of ${eur(h.procurement_spend_eur)})`;
   const totalRisk = (h.mc_p05_eur || 0) - (h.short_stay_total_eur || 0);
   document.getElementById("kpiRisk").textContent = `${eurM(totalRisk)} / yr`;
   document.getElementById("kpiRiskSub").textContent = `P5 rival shock (${eur(h.mc_p05_eur)}) + hypothetical short-stay sensitivity (-${eur(h.short_stay_total_eur)})`;
   const slider = document.getElementById("stepSlider"); const f = DATA.frontier || [];
   slider.max = Math.max(0, f.length - 1); const initStep = Math.min(3, Math.max(0, f.length - 1));
   slider.value = initStep; renderStep(initStep); renderMap();
-  const pTop = (DATA.procurement_top || []).slice(0, 5); const maxLeak = Math.max(...pTop.map(r => r.leakage_eur || 0), 1);
-  document.getElementById("procBars").innerHTML = pTop.map(r => `<div class="bar-row"><div class="bar-meta"><span><strong>${r.city}</strong> · ${r.product} (KAG ${r.cost_group})</span><span style="color:var(--pos);font-weight:700;">+${eur(r.leakage_eur)}</span></div><div class="bar-track"><div class="bar-fill pos" style="width:${Math.round((r.leakage_eur / maxLeak) * 100)}%"></div></div></div>`).join("");
+  const pTop = (DATA.procurement_top || []).slice(0, 5); const maxLeak = Math.max(...pTop.map(r => Number(r.leakage_eur) || 0), 1);
+  document.getElementById("procBars").innerHTML = pTop.map(r => `<div class="bar-row"><div class="bar-meta"><span><strong>${esc(r.city)}</strong> · ${esc(r.product)} (KAG ${esc(r.cost_group)})</span><span style="color:var(--pos);font-weight:700;">+${esc(eur(r.leakage_eur))}</span></div><div class="bar-track"><div class="bar-fill pos" style="width:${Math.round(((Number(r.leakage_eur) || 0) / maxLeak) * 100)}%"></div></div></div>`).join("");
   renderPrivacy("cfoPrivacy"); renderPrivacy("techPrivacy");
-  document.getElementById("scenarioTable").innerHTML = (DATA.scenarios || []).map(s => `<tr><td><strong>${s.scenario}</strong></td><td class="num">${eur(s.revenue_sq_eur)}</td><td class="num">${eur(s.ebitda_sq_eur)}</td><td class="num">${eur(s.ebitda_plan_eur)}</td><td class="num">${eur(s.released_overhead_eur || 0)}</td><td class="num">${eur(s.site_closure_cost_eur || 0)}</td><td class="num" style="color:var(--pos);font-weight:700;">+${eur(s.delta_eur)}</td></tr>`).join("");
-  document.getElementById("convTable").innerHTML = (DATA.convergence || []).map(c => `<tr><td>${c.year}</td><td class="num">${Number(c.factor).toFixed(2)}</td><td class="num">${eur(c.budget_eur)}</td></tr>`).join("");
+  document.getElementById("scenarioTable").innerHTML = (DATA.scenarios || []).map(s => `<tr><td><strong>${esc(s.scenario)}</strong></td><td class="num">${esc(eur(s.revenue_sq_eur))}</td><td class="num">${esc(eur(s.ebitda_sq_eur))}</td><td class="num">${esc(eur(s.ebitda_plan_eur))}</td><td class="num">${esc(eur(s.released_overhead_eur || 0))}</td><td class="num">${esc(eur(s.site_closure_cost_eur || 0))}</td><td class="num" style="color:var(--pos);font-weight:700;">+${esc(eur(s.delta_eur))}</td></tr>`).join("");
+  document.getElementById("convTable").innerHTML = (DATA.convergence || []).map(c => `<tr><td>${esc(c.year)}</td><td class="num">${esc(Number(c.factor).toFixed(2))}</td><td class="num">${esc(eur(c.budget_eur))}</td></tr>`).join("");
   const siteMap = Object.fromEntries((DATA.sites || []).map(s => [s.site_id, s.city]));
-  document.getElementById("shortStayTable").innerHTML = (DATA.short_stay_top || []).slice(0, 8).map(r => `<tr><td>${siteMap[r.site_id] || r.site_id}</td><td>${r.service_group_code}</td><td class="num">${Math.round(r.cases_0_nights || 0)}</td><td class="num">${Math.round(r.cases_1_2_nights || 0)}</td><td class="num">${eur(r.shock_2027_sameday_eur)}</td><td class="num">${eur(r.shock_2028_kurzzeit_eur)}</td></tr>`).join("");
-  document.getElementById("unitsTable").innerHTML = (DATA.units || []).map(u => `<tr><td>${u.city}</td><td>${u.service_group_code} — ${u.lg_name}</td><td><span class="pill ${u.keep ? "pos" : "neg"}">${u.keep ? "Keep" : "Propose Closure"}</span></td><td class="num">${Math.round(u.cases_now || 0)}</td><td class="num">${Math.round(u.cases_after || 0)}</td><td class="num">${eur(u.contribution_now_eur)}</td><td class="num">${eur(u.contribution_after_eur)}</td></tr>`).join("");
+  document.getElementById("shortStayTable").innerHTML = (DATA.short_stay_top || []).slice(0, 8).map(r => `<tr><td>${esc(siteMap[r.site_id] || r.site_id)}</td><td>${esc(r.service_group_code)}</td><td class="num">${Math.round(Number(r.cases_0_nights) || 0)}</td><td class="num">${Math.round(Number(r.cases_1_2_nights) || 0)}</td><td class="num">${esc(eur(r.shock_2027_sameday_eur))}</td><td class="num">${esc(eur(r.shock_2028_kurzzeit_eur))}</td></tr>`).join("");
+  document.getElementById("unitsTable").innerHTML = (DATA.units || []).map(u => `<tr><td>${esc(u.city)}</td><td>${esc(u.service_group_code)} — ${esc(u.lg_name)}</td><td><span class="pill ${u.keep ? "pos" : "neg"}">${u.keep ? "Keep" : "Propose Closure"}</span></td><td class="num">${Math.round(Number(u.cases_now) || 0)}</td><td class="num">${Math.round(Number(u.cases_after) || 0)}</td><td class="num">${esc(eur(u.contribution_now_eur))}</td><td class="num">${esc(eur(u.contribution_after_eur))}</td></tr>`).join("");
 }
 renderAll();
 </script>

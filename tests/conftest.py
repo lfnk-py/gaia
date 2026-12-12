@@ -28,3 +28,12 @@ def edge_run(tmp_path_factory, hospital_files, fixture_catalog_csv) -> dict:
     out = tmp_path_factory.mktemp("edge_out")
     run = run_collector(hospital_files["fall"], out, hospital_files["grouping"], fixture_catalog_csv, audit_csv=True)
     return {"out": out, "manifest": run.manifest, "local": run.local_audit, "local_dir": run.local_dir}
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_edge_history_session(tmp_path_factory):
+    import os
+    os.environ["VEKTOR_EDGE_HISTORY"] = str(tmp_path_factory.mktemp("edge_hist") / "release_history.json")
+
+
+@pytest.fixture(autouse=True)
+def _isolate_edge_history_per_test(monkeypatch, tmp_path):
+    monkeypatch.setenv("VEKTOR_EDGE_HISTORY", str(tmp_path / "_test_release_history.json"))

@@ -1,13 +1,17 @@
-"""Policy-shock scenario models (2027 same-day Hybrid-DRG/EBM & 2028 Kurzzeitfallpauschalen).
+"""Policy-shock sensitivity models (2027 same-day EBM/Hybrid-DRG & 2028 Kurzzeitfallpauschalen).
 
-Statutory basis for the structural mechanism:
-  * § 17b Abs. 2a KHG (BGBl. 2026 I Nr. 228, Gesetz zur Reform der Notfallversorgung) introduces
-    the 2027 same-day EBM / >=1-night Hybrid-DRG split and replaces § 115f SGB V Hybrid-DRGs on
-    01.01.2028 with Kurzzeitfallpauschalen for short inpatient stays.
-  * IMPORTANT: InEK's official Kurzzeitfallpauschalen catalog concept is not due until 31.03.2027.
-    All numeric carve-out shares and revenue discount percentages below (`same_day_ebm_discount`,
-    `kurzzeit_carveout_share`, `kurzzeit_margin_discount`) are HYPOTHETICAL SENSITIVITY PARAMETERS
-    until InEK publishes the 2028 catalog.
+Statutory basis:
+  * Kurzzeitfallpauschalen (§ 17b Abs. 2a KHG, inserted by GKV-Beitragssatzstabilisierungsgesetz —
+    GKV-BStabG of 24.07.2026, BGBl. 2026 I Nr. 228 of 29.07.2026): orders InEK to deliver a concept
+    by 31.03.2027 for separately calculated DRG weights covering inpatient stays of up to 3 calendar
+    days and at most 2 nights, with a federal calculation agreement due by 30.04.2027 (Schiedsstelle
+    by 21.05.2027), first included in the 2028 DRG catalog.
+  * 2027 same-day EBM vs. >=1-night Hybrid-DRG split and 01.01.2028 repeal of § 115f SGB V:
+    enacted separately under the Gesetz zur Reform der Notfallversorgung (Bundestag 15.10.2026,
+    Bundesrat 20.11.2026; verify final BGBl promulgation before live client use).
+  * IMPORTANT: Because InEK's Kurzzeitfallpauschalen catalog is not yet published, all numeric
+    discount and carve-out rates below (`same_day_ebm_discount`, `kurzzeit_carveout_share`,
+    `kurzzeit_margin_discount`) are HYPOTHETICAL SENSITIVITY PARAMETERS.
 """
 
 from __future__ import annotations

@@ -27,7 +27,10 @@ def setup(lgs=("LG023",), cases_b=100.0, fixed_b=100_000.0, capacity_a=10_000.0,
     pots = pd.DataFrame([{"land": LAND, "service_group_code": lg, "pot_vbr": 1000.0} for lg in lgs])
     rules = pd.DataFrame([{"service_group_code": lg, "min_specialist_fte": 2.0, "cases_per_specialist_fte": 250.0}
                           for lg in lgs])
-    capacity = pd.DataFrame([{"site_id": "A", "bed_days": capacity_a}, {"site_id": "B", "bed_days": 1000.0}])
+    capacity = pd.DataFrame([
+        {"site_id": "A", "bed_days": capacity_a, "emergency_tier": "none"},
+        {"site_id": "B", "bed_days": 1000.0, "emergency_tier": "none"},
+    ])
     return pd.DataFrame(rows), pots, pd.DataFrame(economics), rules, capacity
 
 

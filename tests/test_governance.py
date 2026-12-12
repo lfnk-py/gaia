@@ -85,3 +85,13 @@ def test_ci_workflow_is_sha_pinned_and_docs_cover_legal_gates():
     rev = (PROJECT_ROOT / "docs" / "PRIVACY_LEGAL_REVIEW_BRIEF.md").read_text(encoding="utf-8")
     for token in ("Art. 9 Abs. 2 DSGVO", "pseudonymous", "§ 393 SGB V", "fixed_non_overlapping", "EU MDR"):
         assert token in rev
+
+
+def test_bgbl_2026_228_is_attributed_to_gkv_bstabg_only_and_report_browser_is_opt_in():
+    scen = (PROJECT_ROOT / "src" / "vektor_alloc" / "scenarios.py").read_text(encoding="utf-8")
+    fed = (PROJECT_ROOT / "src" / "vektor_alloc" / "federal.py").read_text(encoding="utf-8")
+    assert "BGBl. 2026 I Nr. 228" in scen and "GKV-BStabG" in scen
+    assert "30.04.2027" in scen
+    assert "find_report_browser_cost_file" not in fed, "federal.py must not auto-load unreviewed Report-Browser data"
+    assert federal.DESTATIS_ORIENTIERUNGSWERT_2026_TOTAL == 0.0355
+    assert federal.DESTATIS_ORIENTIERUNGSWERT_2026_EX_PFLEGE == 0.0303

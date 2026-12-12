@@ -42,7 +42,7 @@ from pathlib import Path
 
 import duckdb
 
-TOOL_VERSION = "0.3.0"
+TOOL_VERSION = "0.3.1"
 SCHEMA_VERSION = "vektor-alloc-edge-v0.3"
 MIN_K = 5
 DEFAULT_K = 5
@@ -214,8 +214,25 @@ def _effective_weight_sql(part: str, alias: str = "k") -> str:
         END"""
 
 
-def _validate_directories(out_dir: Path, local_dir: Path) -> None:
-    """Ensure out_dir and local_dir are completely disjoint (never equal and never nested)."""
+def default_history_path() -> Path:
+    """Installation-level release-history path independent of out_dir and local_dir.
+
+    Honours VEKTOR_EDGE_HISTORY when set; otherwise uses a fixed per-user/installation state
+    directory so consecutive exports into new dated folders (e.g. export_2026_06 after
+    export_2026_05) always share the same release history.
+    """
+    env = os.environ.get("VEKTOR_EDGE_HISTORY")
+    if env:
+        return Path(env)
+    if os.name == "nt":
+        root = Path(os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA") or (Path.home() / ".config"))
+    else:
+        root = Path(os.environ.get("XDG_STATE_HOME") or (Path.home() / ".local" / "state"))
+    return root / "vektor-alloc" / "release_history.json"
+
+
+def _validate_directories(out_dir: Path, local_dir: Path, history_path: Path | None = None) -> None:
+    """Ensure out_dir, local_dir, and history_path never collide or nest inside out_dir."""
     out_res = out_dir.resolve()
     loc_res = local_dir.resolve()
     if loc_res == out_res:
@@ -224,56 +241,101 @@ def _validate_directories(out_dir: Path, local_dir: Path) -> None:
         raise ValueError("local_dir must not be inside out_dir: exact local audit counts would ship with the export")
     if out_res.is_relative_to(loc_res):
         raise ValueError("out_dir must not be inside local_dir: keep export and local audit folders separate")
+    if history_path is not None:
+        hist_res = history_path.resolve()
+        if hist_res == out_res or hist_res.is_relative_to(out_res):
+            raise ValueError("history_path must not be inside out_dir: release history must stay on-premise")
+
+
+def _output_fingerprint(con, include_stay_buckets: bool = True, has_lg_structure: bool = False) -> str:
+    """Deterministic SHA-256 fingerprint of all staged aggregate output rows before files are written."""
+    tables = [name for name in sorted(OUTPUT_COLUMNS) if include_stay_buckets or name != "site_stay_bucket"]
+    if has_lg_structure:
+        tables.extend(sorted(OPTIONAL_OUTPUT_COLUMNS))
+    digest = hashlib.sha256()
+    for name in tables:
+        if name not in _ALLOWED_OUTPUT_NAMES:
+            raise PrivacyCheckError(f"Unrecognised output table {name!r}")
+        digest.update(f"TABLE:{name}\n".encode("utf-8"))
+        for row in _fetch_all(con, f"SELECT * FROM out_{name}"):
+            digest.update(json.dumps(list(row), default=str, ensure_ascii=False).encode("utf-8"))
+            digest.update(b"\n")
+    return digest.hexdigest()
 
 
 def _check_and_record_release_history(
-    local_dir: Path,
+    history_path: Path,
     sites: list[str],
     first_month: str | None,
     last_month: str | None,
+    output_fingerprint: str,
     allow_overlap: bool = False,
+    allow_changed_reexport: bool = False,
 ) -> dict:
-    """Enforce the fixed non-overlapping export-period rule across runs."""
-    history_path = local_dir / "release_history.json"
+    """Enforce fixed non-overlapping export periods and refuse changed re-exports (fail closed)."""
+    if not first_month or not last_month or not sites:
+        raise PrivacyCheckError(
+            "Export period window cannot be determined (missing or unparseable discharge dates or zero valid sites); "
+            "refusing export to prevent unchecked differencing"
+        )
+    history_path = Path(history_path)
     history = json.loads(history_path.read_text(encoding="utf-8")) if history_path.exists() else []
     site_set = set(sites)
-    if first_month and last_month and not allow_overlap:
-        for prev in history:
-            prev_sites = set(prev.get("sites", []))
-            if not (site_set & prev_sites):
-                continue
-            p_first, p_last = prev.get("first_month"), prev.get("last_month")
-            if not p_first or not p_last:
-                continue
-            same_window = (p_first == first_month and p_last == last_month)
-            overlaps = not (last_month < p_first or first_month > p_last)
-            if overlaps and not same_window:
-                raise PrivacyCheckError(
-                    f"Overlapping export window ({first_month}..{last_month}) conflicts with prior release "
-                    f"({p_first}..{p_last}); export only fixed, non-overlapping periods (full quarters or years) "
-                    "to prevent differencing attacks"
-                )
+    status = "bypassed" if allow_overlap else "passed"
+
+    same_window_entries = []
+    for prev in history:
+        prev_sites = set(prev.get("sites", []))
+        if not (site_set & prev_sites):
+            continue
+        p_first, p_last = prev.get("first_month"), prev.get("last_month")
+        if not p_first or not p_last:
+            continue
+        same_window = (p_first == first_month and p_last == last_month and prev_sites == site_set)
+        overlaps = not (last_month < p_first or first_month > p_last)
+        if same_window:
+            same_window_entries.append(prev)
+        elif overlaps and not allow_overlap:
+            raise PrivacyCheckError(
+                f"Overlapping export window ({first_month}..{last_month}) conflicts with prior release "
+                f"({p_first}..{p_last}) recorded in {history_path}; export only fixed, non-overlapping periods "
+                "(full quarters or years) to prevent differencing attacks"
+            )
+
+    if same_window_entries:
+        prior_hashes = {e.get("output_fingerprint") for e in same_window_entries if e.get("output_fingerprint")}
+        if output_fingerprint in prior_hashes:
+            status = "reexport_identical"
+        elif not allow_changed_reexport:
+            raise PrivacyCheckError(
+                f"Changed re-export of already-released window ({first_month}..{last_month}) blocked: "
+                "subtracting the new release from the prior release would expose late-coded or corrected cases. "
+                "Obtain DPO approval and pass --allow-changed-reexport for an audited correction release."
+            )
+        else:
+            status = "dpo_approved_correction"
+
     entry = {
         "recorded_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "sites": sorted(site_set),
         "first_month": first_month,
         "last_month": last_month,
+        "output_fingerprint": output_fingerprint,
         "policy": EXPORT_PERIOD_POLICY,
+        "correction_release": status == "dpo_approved_correction",
     }
-    if first_month and last_month:
-        if not any(
-            set(h.get("sites", [])) == site_set
-            and h.get("first_month") == first_month
-            and h.get("last_month") == last_month
-            for h in history
-        ):
-            history.append(entry)
-            history_path.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+    if status != "reexport_identical":
+        history_path.parent.mkdir(parents=True, exist_ok=True)
+        history.append(entry)
+        history_path.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+
     return {
         "policy": EXPORT_PERIOD_POLICY,
-        "window": f"{first_month}..{last_month}" if first_month and last_month else None,
+        "history_file": str(history_path),
+        "window": f"{first_month}..{last_month}",
+        "output_fingerprint": output_fingerprint,
         "history_entries": len(history),
-        "overlap_check": "bypassed" if allow_overlap else "passed",
+        "overlap_check": status,
     }
 
 
@@ -880,6 +942,8 @@ def run_collector(
     lg_structure_csv: Path | None = None,
     include_stay_buckets: bool = True,
     allow_overlapping_period: bool = False,
+    history_path: Path | None = None,
+    allow_changed_reexport: bool = False,
 ) -> CollectorRun:
     """Aggregate one § 21 case file into k-anonymised tables strictly inside the hospital network."""
     if int(k) < MIN_K:
@@ -888,7 +952,8 @@ def run_collector(
     mapping = load_mapping(mapping_path)
     out_dir = Path(out_dir)
     local_dir = Path(local_dir) if local_dir else out_dir.with_name(out_dir.name + "_local")
-    _validate_directories(out_dir, local_dir)
+    resolved_history = Path(history_path) if history_path is not None else default_history_path()
+    _validate_directories(out_dir, local_dir, resolved_history)
     out_dir.mkdir(parents=True, exist_ok=True)
     local_dir.mkdir(parents=True, exist_ok=True)
 
@@ -915,14 +980,20 @@ def run_collector(
         checks = _privacy_checks(
             con, k, has_lg_structure=lg_struct_info is not None, include_stay_buckets=include_stay_buckets
         )
+        out_fp = _output_fingerprint(
+            con, include_stay_buckets=include_stay_buckets, has_lg_structure=lg_struct_info is not None
+        )
         period_check = _check_and_record_release_history(
-            local_dir,
+            resolved_history,
             inputs["sites"],
             inputs["row_accounting"]["discharge_month_first"],
             inputs["row_accounting"]["discharge_month_last"],
+            output_fingerprint=out_fp,
             allow_overlap=allow_overlapping_period,
+            allow_changed_reexport=allow_changed_reexport,
         )
         checks["release_period_check"] = period_check["overlap_check"]
+        checks["output_fingerprint"] = out_fp
         diagnostics = _grain_diagnostics(con, k)
         suppressed_share = _suppressed_share(con)
         outputs = _write_outputs(
@@ -992,12 +1063,22 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audit-csv", action="store_true", help="also write each output as CSV for review")
     parser.add_argument("--no-stay-buckets", action="store_true", help="omit site_stay_bucket output (DPO option)")
     parser.add_argument("--local-dir", type=Path, help="folder for local_audit.json (default: '<out>_local')")
+    parser.add_argument(
+        "--history", type=Path, default=None,
+        help="installation-level release_history.json path (default: OS state folder, independent of --out)",
+    )
+    parser.add_argument(
+        "--allow-changed-reexport", action="store_true",
+        help="DPO-approved correction release for an already-released period window",
+    )
     args = parser.parse_args(argv)
 
     run = run_collector(
         args.fall, args.out, args.grouping, args.catalog, args.mapping, args.k, args.audit_csv, args.local_dir,
         beleg_catalog_csv=args.beleg_catalog, lg_structure_csv=args.lg_structure,
         include_stay_buckets=not args.no_stay_buckets,
+        history_path=args.history,
+        allow_changed_reexport=args.allow_changed_reexport,
     )
     acc = run.local_audit["row_accounting"]
     print(f"read {acc['rows_read']} rows, aggregated {acc['rows_aggregated']}, invalid {acc['rows_invalid']}")
