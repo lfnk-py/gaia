@@ -343,3 +343,25 @@ def monte_carlo(market: pd.DataFrame, pots: pd.DataFrame, lbfw, sigma: float = 0
                      "p95_delta_eur": float(np.quantile(delta, 0.95)),
                      "probability_of_loss": float((delta < -0.01).mean())})
     return pd.DataFrame(rows), totals
+
+
+def validate_against_publication(computed: pd.DataFrame, published: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Compare Engine F computed Vorhaltevolumen against InEK's official post-28.02.2027 publication."""
+    keys = ["land", "service_group_code", "site_id"]
+    joined = computed[keys + ["vorhaltevolumen"]].merge(
+        published[keys + ["published_vorhaltevolumen_br"]], on=keys, how="inner"
+    )
+    if joined.empty:
+        raise ValueError("No overlapping (land, service_group_code, site_id) rows between computed and published frames")
+    joined["abs_error_br"] = (joined["vorhaltevolumen"] - joined["published_vorhaltevolumen_br"]).abs()
+    denom = joined["published_vorhaltevolumen_br"].abs().replace(0.0, np.nan)
+    joined["rel_error"] = joined["abs_error_br"] / denom
+    summary = {
+        "rows_compared": int(len(joined)),
+        "mae_br": float(joined["abs_error_br"].mean()),
+        "rmse_br": float(np.sqrt((joined["abs_error_br"] ** 2).mean())),
+        "max_abs_error_br": float(joined["abs_error_br"].max()),
+        "max_rel_error": float(joined["rel_error"].max()) if joined["rel_error"].notna().any() else 0.0,
+        "mean_rel_error": float(joined["rel_error"].mean()) if joined["rel_error"].notna().any() else 0.0,
+    }
+    return joined.sort_values("abs_error_br", ascending=False, ignore_index=True), summary

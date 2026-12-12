@@ -8,7 +8,7 @@ from vektor_alloc.consolidation import Settings, budget_cuts, closure_frontier, 
 LAND = "L"
 LBFW = 1000.0  # EUR per Bewertungsrelation, so a pot of 1,000 BR is worth 1,000,000 EUR
 ONE_SCENARIO = {"base": []}
-SETTINGS = Settings(cost_per_specialist_fte=100_000.0, retention=0.9)
+SETTINGS = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9)
 
 
 def setup(lgs=("LG023",), cases_b=100.0, fixed_b=100_000.0, capacity_a=10_000.0, with_a=True):
@@ -49,7 +49,7 @@ def test_small_unit_moves_to_the_larger_site_with_exact_scores():
 
 def test_full_exit_is_worth_zero_in_the_milp_too():
     market, pots, economics, rules, capacity = setup(fixed_b=500_000.0, with_a=False)
-    settings = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, keep_every_lg=False)
+    settings = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, keep_every_lg=False)
     exited = optimise(market, pots, LBFW, economics, rules, capacity, settings, ONE_SCENARIO)
     assert not exited.units["keep"].any()
     assert exited.objective_milp_eur == pytest.approx(0.0, abs=1e-6)
@@ -72,7 +72,7 @@ def test_moves_stay_within_a_land_unless_the_retention_table_lists_them():
     pots = pd.concat([pots, pots.assign(land="M")], ignore_index=True)
     within = optimise(market, pots, LBFW, economics, rules, capacity, SETTINGS, ONE_SCENARIO)
     assert not (within.flows["to_site"] == "A").any()
-    listed = Settings(cost_per_specialist_fte=100_000.0,
+    listed = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0,
                       retention=pd.DataFrame([{"from_site": "B", "to_site": "A", "retention": 0.9}]))
     across = optimise(market, pots, LBFW, economics, rules, capacity, listed, ONE_SCENARIO)
     assert across.flows.set_index(["from_site", "to_site"]).loc[("B", "A"), "cases_moved"] == pytest.approx(100)
@@ -100,7 +100,7 @@ def test_bed_capacity_limits_what_the_hub_can_take():
 
 def test_growth_cap_limits_what_a_unit_can_absorb():
     market, pots, economics, rules, capacity = setup()
-    settings = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, max_growth=0.05)
+    settings = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, max_growth=0.05)
     result = optimise(market, pots, LBFW, economics, rules, capacity, settings, ONE_SCENARIO)
     flows = result.flows.set_index(["from_site", "to_site"])
     assert flows.loc[("B", "A"), "cases_moved"] == pytest.approx(50 / 0.9)
@@ -111,7 +111,7 @@ def test_growth_cap_limits_what_a_unit_can_absorb():
 
 def test_locked_unit_stays_open():
     market, pots, economics, rules, capacity = setup()
-    settings = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, locked_open=(("B", "LG023"),))
+    settings = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, locked_open=(("B", "LG023"),))
     result = optimise(market, pots, LBFW, economics, rules, capacity, settings, ONE_SCENARIO)
     assert result.units["keep"].all() and result.flows.empty
     assert result.worst_case("Plan") == pytest.approx(result.worst_case("Status quo"))
@@ -121,7 +121,7 @@ def test_group_keeps_every_lg_unless_told_otherwise():
     market, pots, economics, rules, capacity = setup(fixed_b=500_000.0, with_a=False)
     kept = optimise(market, pots, LBFW, economics, rules, capacity, SETTINGS, ONE_SCENARIO)
     assert kept.units["keep"].all()
-    settings = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, keep_every_lg=False)
+    settings = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, keep_every_lg=False)
     exited = optimise(market, pots, LBFW, economics, rules, capacity, settings, ONE_SCENARIO)
     assert not exited.units["keep"].any()
     assert exited.worst_case("Plan") == pytest.approx(0.0)
@@ -134,7 +134,7 @@ def test_required_lg_on_site_forces_closure():
     rules["requires"] = [[], ["LG053"]]
     free = optimise(market, pots, LBFW, economics, rules, capacity, SETTINGS, ONE_SCENARIO)
     assert free.units.set_index(["site_id", "service_group_code"]).loc[("B", "LG054"), "keep"]
-    settings = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, locked_closed=(("B", "LG053"),))
+    settings = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, locked_closed=(("B", "LG053"),))
     forced = optimise(market, pots, LBFW, economics, rules, capacity, settings, ONE_SCENARIO)
     assert not forced.units.set_index(["site_id", "service_group_code"]).loc[("B", "LG054"), "keep"]
 
@@ -143,10 +143,10 @@ def test_alternative_on_site_requirement():
     market, pots, economics, rules, capacity = setup(lgs=("LG023", "LG053", "LG054"), cases_b=1000.0, fixed_b=0.0,
                                                      capacity_a=50_000.0)
     rules["requires"] = [[], [], [{"min": 1, "any_of": ["LG053", "LG023"]}]]
-    one_gone = Settings(cost_per_specialist_fte=100_000.0, retention=0.9, locked_closed=(("B", "LG053"),))
+    one_gone = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, locked_closed=(("B", "LG053"),))
     kept = optimise(market, pots, LBFW, economics, rules, capacity, one_gone, ONE_SCENARIO)
     assert kept.units.set_index(["site_id", "service_group_code"]).loc[("B", "LG054"), "keep"]
-    both_gone = Settings(cost_per_specialist_fte=100_000.0, retention=0.9,
+    both_gone = Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9,
                          locked_closed=(("B", "LG053"), ("B", "LG023")))
     closed = optimise(market, pots, LBFW, economics, rules, capacity, both_gone, ONE_SCENARIO)
     assert not closed.units.set_index(["site_id", "service_group_code"]).loc[("B", "LG054"), "keep"]
@@ -194,6 +194,6 @@ def test_robust_and_expected_objectives_solve_with_default_scenarios():
     robust = optimise(market, pots, LBFW, economics, rules, capacity, SETTINGS)
     assert robust.status == "Optimal" and len(robust.scenarios) == 6
     expected = optimise(market, pots, LBFW, economics, rules, capacity,
-                        Settings(cost_per_specialist_fte=100_000.0, retention=0.9, objective="expected"))
+                        Settings(cost_per_specialist_fte=100_000.0, transition_cost_eur=0.0, retention=0.9, objective="expected"))
     assert expected.status == "Optimal"
     assert robust.worst_case("Plan") >= robust.worst_case("Status quo")

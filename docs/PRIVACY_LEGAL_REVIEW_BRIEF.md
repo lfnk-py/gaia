@@ -1,10 +1,11 @@
-# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.2.4`)
+# Privacy & Legal Review Package — Vektor-Alloc Edge Collector (`v0.3.0`)
 
 **Purpose:** Formal technical briefing for review by a hospital *Datenschutzbeauftragter* (DPO)
 and external *Medizinrecht / Datenschutzrecht* legal counsel **prior to running the first live
 hospital pilot** on real § 21 KHEntgG data.
 
-**Status:** Code frozen at `v0.2.4` pending written legal sign-off on the four questions in Section 4.
+**Hard Blocker:** No real hospital § 21 file may be processed or exported until written legal
+sign-off is obtained on the questions in Section 4.
 
 ---
 
@@ -20,64 +21,56 @@ hospital pilot** on real § 21 KHEntgG data.
 |  [vektor-edge] Ephemeral :memory: DuckDB     |     |  Receives ONLY:                    |
 |   * Reads 11 allow-listed fields only        |     |   - site_lg_year.parquet (k >= 5)  |
 |   * 25 PII columns never read                |---->|   - site_lg_drg_year.parquet       |
-|   * Primary + secondary suppression (k >= 5) |     |   - site_quarter.parquet (k >= 5)  |
-|   * Stay-bucket parent-LG lock               |     |   - site_stay_bucket.parquet       |
-|   * 6 fail-closed PrivacyCheckError gates    |     |   - manifest.json (rounded counts) |
-|                     |                        |     |                                    |
-|                     v                        |     +------------------------------------+
-|  <out_dir>_local/local_audit.json            |
-|  (Exact row counts — NEVER leaves hospital)  |
+|   * Hard floor: k >= 5 (refuses k < 5)       |     |   - site_quarter.parquet (k >= 5)  |
+|   * Spill temp_dir inside local_dir (wiped)  |     |   - site_stay_bucket.parquet       |
+|   * local_dir != / not nested in out_dir     |     |   - manifest.json (rounded counts) |
+|   * Fixed non-overlapping period check       |     |                                    |
+|   * 6 fail-closed PrivacyCheckError gates    |     +------------------------------------+
+|                     |                        |
+|                     v                        |     (dpo_memo.py runs OUTSIDE edge/
+|  <out_dir>_local/local_audit.json            |      strictly on manifest.json alone)
+|  + release_history.json (NEVER leaves site)  |
 +----------------------------------------------+
 ```
 
 ---
 
-## 2. Exact Source Files to Audit (Small Auditable Footprint)
+## 2. Exact On-Premise Auditable Footprint (`src/vektor_alloc/edge/`)
 
-The entire component that touches patient-level § 21 files consists of **two files** (plus tests):
+The on-premise edge package has been stripped strictly to what executes inside the hospital
+network (`render_dpo_memo()` was moved out to `src/vektor_alloc/dpo_memo.py`):
 
-1. **`src/vektor_alloc/edge/collector.py`** — Complete on-premise collector implementation:
-   * `_stage_cases()`: column allow-list enforcement; 25 PII columns (including `Versicherten-ID`, `Patientennummer`, `Geburtsjahr`, `Geburtsmonat`, `Geschlecht`, `PLZ`, `Wohnort`, `IK-der-Krankenkasse`) are never read into DuckDB. `KH-internes-Kennzeichen` is read solely for the in-memory join to `grouping.csv` and discarded before export.
-   * `_suppression()`: SQL window logic implementing primary suppression (`n < k`) and secondary suppression (next-smallest cell suppressed whenever primary-suppressed cells sum to `1..k-1`).
-   * `_aggregate()`: builds the four aggregate outputs (`site_lg_year`, `site_lg_drg_year`, `site_quarter`, `site_stay_bucket`), rolling small DRGs into `*OTHER*` and propagating parent-LG suppression onto `site_stay_bucket`.
-   * `_privacy_checks()`: six fail-closed assertions executed *before* any file is written. Any failure raises `PrivacyCheckError` and writes zero files.
-   * `protect_count()`: masks `1..k-1` as `"<k"` and rounds counts `>= k` to multiples of 5 inside `manifest.json` so exact small-cell counts cannot be recovered by differencing metadata fields.
-   * `render_dpo_memo()`: auto-generates `dpo_anonymization_memo.md` per run from `manifest.json` alone.
-2. **`src/vektor_alloc/edge/s21_fall_2026_2027.json`** — Strict column mapping file based on *Datensatzbeschreibung § 21 KHEntgG (Stand 27.11.2026)*.
-3. **`tests/test_collector.py` & `tests/test_sprint2bc.py`** — Automated privacy verification tests (PII leakage, `k >= 5`, anti-differencing secondary suppression, DRG reconciliation, stay-bucket parent lock, manifest rounding, mis-mapped site-column refusal).
+1. **`src/vektor_alloc/edge/collector.py`** — Complete on-premise collector:
+   * **Hard `k >= 5` Floor (`MIN_K = 5`):** Both Python API and CLI refuse any `--k` below `5`.
+   * **Directory Isolation Guard (`Path.is_relative_to`):** Refuses `local_dir == out_dir`, `local_dir` inside `out_dir`, and `out_dir` inside `local_dir`, preventing `local_audit.json` from ever shipping with `out_dir/`.
+   * **Protected DuckDB Spill Directory:** Configures DuckDB `temp_directory` inside `<local_dir>/.duckdb_tmp` (owner-restricted) and unconditionally removes it in `finally:` so out-of-memory spills never drop case-level rows into the working directory.
+   * **Non-Overlapping Export-Period Rule:** Tracks exported `(site_id, discharge_month_first, discharge_month_last)` windows in `<local_dir>/release_history.json`. Exporting an overlapping period (e.g., YTD Jan–May followed by YTD Jan–June, which would permit subtraction attacks) raises `PrivacyCheckError` unless the exact same period is re-exported cleanly or non-overlapping full quarters/years are exported.
+   * **Column Allow-List & Unread PII:** 25 PII columns (`Versicherten-ID`, `Patientennummer`, `Geburtsjahr`, `Geburtsmonat`, `Geschlecht`, `PLZ`, `Wohnort`, `IK-der-Krankenkasse`, etc.) are never read. `KH-internes-Kennzeichen` is used solely for the in-memory join to `grouping.csv` and verified absent from all outputs.
+   * **Six Fail-Closed Assertions (`PrivacyCheckError`):** Allow-listed columns, 9-digit `Standortnummer` sanity guard (`<= 200` sites), primary `k >= 5`, anti-differencing secondary suppression across every additive partition, `stay_bucket` parent-LG suppression lock, DRG-to-LG reconciliation, and zero leaked case keys.
+   * **Manifest Count Protection (`protect_count`):** Masks `1..k-1` as `"<k"` and rounds `>= k` counts to multiples of 5 inside `manifest.json`.
+2. **`src/vektor_alloc/edge/s21_fall_2026_2027.json`** — Strict column mapping for *Datensatzbeschreibung § 21 KHEntgG (Stand 27.11.2026)*.
+3. **`tests/test_collector.py` & `tests/test_edge_hardening.py`** — Automated tests covering every control above.
 
 ---
 
-## 3. Threat Model & Known Open Engineering Questions
+## 3. Threat Model & Residual Risks (Disclosed Explicitly)
 
-| Attack Vector | Current Technical Control | Known Limitation / Open Question |
+| Risk / Vector | Technical Control in `v0.3.0` | Residual Risk / Open Legal Question |
 | :--- | :--- | :--- |
-| **Direct PII egress** | 25 PII columns unread; strict output column allow-list; `case_key` value scan against all outputs. | Verify whether `Entlassender-Standort` (9-digit site ID) + `service_group_code` constitutes organizational (non-personal) data under DSGVO. |
-| **Small-cell singling out** | Primary suppression at `k = 5` (configurable via `--k`, e.g., `--k 10`). | Confirm whether `k = 5` satisfies DSGVO Recital 26 and relevant *Landeskrankenhausgesetze* (e.g., LKHG BW, BayKrG), or whether `--k 10` should be default. |
-| **Differencing / subtraction attacks** | Secondary suppression inside every additive partition; `site_stay_bucket` inherits parent-LG suppression; manifest counts rounded to multiples of 5. | Cross-table inference across `site_quarter` vs. `site_lg_year` totals if a site offers only one small LG in a single quarter — evaluate whether quarter cube should be opt-in. |
-| **Attribute / outlier dominance** | None yet for continuous sums (`sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`). | **Open item:** Assess whether a `(n, k)` or `(p, q)` dominance rule is legally required on continuous sums to prevent inferring an extreme single-patient stay (e.g., >500 ventilation hours). |
-| **Staff re-identification** | Physician staffing tables (`Arztpersonal` / `Arztqualifikation_Leistungsgruppen`) are intentionally **not** exported. | Confirmed out of scope for v0.2. |
+| **Legal basis for on-premise anonymisation itself** | Runs exclusively on hospital hardware by hospital IT; no external access. | **Must be confirmed by counsel:** Anonymising raw § 21 health data is itself a processing step requiring a legal basis under **Art. 9 Abs. 2 DSGVO** and the applicable **Landeskrankenhausgesetz** (e.g., LKHG BW, BayKrG). |
+| **Pseudonymous fallback (if export is deemed non-anonymous)** | Designed for full anonymisation (Recital 26 DSGVO). | **Must be assessed by counsel:** If a supervisory authority classifies the exported cubes as *pseudonymous* rather than anonymous, **Art. 9 DSGVO** and an **AVV (Art. 28 DSGVO)** reach the backend, and cloud hosting triggers **§ 393 SGB V** (mandatory **BSI C5** attestation). |
+| **Differencing across overlapping runs** | Export-period policy (`fixed_non_overlapping`) + `local_dir/release_history.json` overlap rejection. | Policy requires hospital IT to export only **fixed, non-overlapping periods** (full quarters or full calendar years) and preserve `local_dir/release_history.json` across runs. |
+| **Attribute homogeneity (`l`-diversity)** | Primary + secondary `k >= 5` suppression on cell counts; `stay_bucket` inherits parent-LG suppression. | **Known residual risk:** `k`-anonymity protects cell *counts*, not attribute homogeneity. If every patient in a published cell shares an attribute (e.g., 100 % `0_nights` stays in a small LG), knowing a patient was treated there reveals that attribute. Option `--no-stay-buckets` disables the stay-bucket export if a DPO requests it. |
+| **Continuous-sum outlier dominance** | Not yet implemented for `sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`. | Confirm with DPO/counsel whether a `(p, q)` or `(n, k)` dominance check or `--k 10` pilot default is required. |
+| **Physician re-identification** | `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are intentionally **not** exported. | Out of scope for v0.3. |
+| **Antitrust on procurement benchmarks (Engine P)** | `engine_p.price_dispersion()` enforces strictly single-group inputs (refuses >1 `group_id`). | Pooling purchase prices across independent hospital groups would exchange competitively sensitive data (**§ 1 GWB / Art. 101 TFEU**); requires formal antitrust clearance before any cross-client benchmark is ever built. |
 
 ---
 
-## 4. Four Questions for Written Legal / DPO Sign-Off
+## 4. Five Questions for Written Legal & DPO Sign-Off (Pre-Pilot Gate)
 
-Please provide written assessment on:
-
-1. **§ 393 SGB V (BSI C5) & DSGVO AVV Boundary:**  
-   When the hospital executes `vektor-edge` strictly inside its own network and transfers **only** the `k >= 5` (or `k >= 10`) aggregate tables in `out_dir/` to Vektor-Alloc, do the exported outputs qualify as **anonymised data** under DSGVO Art. 4 Nr. 1 / Recital 26—such that downstream cloud analytics fall outside **§ 393 SGB V (BSI C5)**, outside **Art. 9 DSGVO** (*Gesundheitsdaten*), and outside an **Auftragsverarbeitungsvertrag (Art. 28 DSGVO)**?
-2. **Threshold & Dominance Rule Calibration:**  
-   Is `k = 5` with secondary suppression legally sufficient under federal DSGVO and state hospital laws (specifically **Baden-Württemberg** and **Bayern**), or should the pilot default be raised to `k = 10` and/or supplemented by a `(p, q)` dominance check on `sum_icu_days` and `sum_ventilation_hours`?
-3. **EU MDR (Regulation 2017/745) Non-Qualification:**  
-   Confirm that Vektor-Alloc—which computes financial budgets, department-level capacity allocation, and supply-chain price dispersion with zero patient-level scoring, diagnosis, triage, or clinical recommendation—does **not** constitute a medical device (*Medizinprodukt*) under EU MDR Art. 2(1) / MDCG 2019-11.
-4. **Third-Party Data Licensing (InEK & G-BA):**  
-   Review `DATA_LICENSES.md` and confirm the compliant operating model for **(a)** InEK Report-Browser / DatenBrowser cost tables (Bring-Your-Own-Export vs. hosted norm table) and **(b)** G-BA *Qualitätsberichte* XML under `§§ 2, 4, 5, 9 ANB`.
-
----
-
-## 5. Pilot Readiness Gate (Go / No-Go Checklist)
-
-- [ ] Written legal / DPO sign-off received on Questions 1–4 above
-- [ ] Any required hardening (e.g., `--k 10` default, `(p, q)` dominance rule, or quarter-cube opt-in) implemented and covered by unit tests in `tests/test_collector.py`
-- [ ] Hospital DPO inspects local `out_dir/*.csv` + `dpo_anonymization_memo.md` on a dry run before first external transfer
-- [ ] Signed Pilot LOI executed with one multi-site hospital group
+1. **Legal Basis for the On-Premise Anonymisation Step:** Under **Art. 9 Abs. 2 DSGVO** and the relevant state hospital act (*Landeskrankenhausgesetz* BW / Bayern), what is the required legal basis and internal authorization for the hospital to run `vektor-edge` locally on its own § 21 extract?
+2. **Anonymity vs. Pseudonymity & § 393 SGB V (BSI C5) Fallback:** Under DSGVO Art. 4 Nr. 1 / Recital 26, do the exported `out_dir/` tables (`k >= 5`, secondary suppression, fixed non-overlapping periods, rounded manifest) qualify as **anonymous data**? If not (pseudonymous classification), confirm the exact compliance scope (Art. 9 DSGVO, Art. 28 AVV, and **§ 393 SGB V / BSI C5** for cloud hosting vs. on-premise-only deployment).
+3. **Threshold, Dominance & Homogeneity Controls:** Is `k = 5` sufficient, or should pilots default to `--k 10`, disable `site_stay_bucket` (`--no-stay-buckets`), and/or add a `(p, q)` dominance rule on `sum_icu_days` and `sum_ventilation_hours`?
+4. **EU MDR Non-Qualification:** Confirm that financial, capacity, and procurement modeling with zero patient-level scoring or clinical decision support falls outside EU MDR (Regulation 2017/745).
+5. **Third-Party Data Licensing (InEK & G-BA):** Confirm commercial usage boundaries for InEK Report-Browser / DatenBrowser cost matrices (`cost_matrix.py`) and G-BA *Qualitätsberichte* XML (`§§ 2, 3, 4, 5, 9 ANB`) as listed in `DATA_LICENSES.md`.

@@ -16,6 +16,11 @@ Product codes come from the ERP or a normaliser. This module adds a deterministi
 (also inside GS1 UDI strings) and PZNs found in the invoice text, but only next to a label such as
 GTIN, EAN, UDI, (01) or PZN, so that order or batch numbers that pass a check digit by chance are not
 taken for products. An LLM-based normaliser is still to be built.
+
+Antitrust boundary (§ 1 GWB / Art. 101 TFEU):
+  Engine P is strictly restricted to intra-group benchmarking within ONE hospital operator group.
+  Pooling net purchase prices across independent competing hospital groups exchanges competitively
+  sensitive information and is refused if multiple distinct `group_id` values are supplied.
 """
 
 from __future__ import annotations
@@ -28,6 +33,8 @@ import pandas as pd
 _GTIN_RE = re.compile(r"(?:\bGTIN|\bEAN|\bUDI(?:-DI)?|\bGS1|\(01\))[\s:#=-]*(\d{8}|\d{12,14})(?!\d)",
                       re.IGNORECASE)
 _PZN_RE = re.compile(r"PZN[\s:-]*(\d{8})(?!\d)", re.IGNORECASE)
+# Typical contract/volume/clinical-equivalence capture range on the theoretical P10 upper bound.
+DEFAULT_CAPTURE_RANGE = (0.40, 0.60)
 EXCLUSION_RULES = {
     "no_product_code": lambda df: df["std_product_code"].isna(),
     "quantity_not_positive": lambda df: ~(pd.to_numeric(df["quantity"], errors="coerce") > 0),
@@ -112,6 +119,13 @@ def price_dispersion(
     interpolation: how the percentile is taken across site prices. "lower" (default) returns a price
     a site actually pays; "linear" interpolates between two sites' prices.
     """
+    if "group_id" in lines.columns:
+        groups = [g for g in lines["group_id"].dropna().astype(str).str.strip().unique() if g]
+        if len(groups) > 1:
+            raise ValueError(
+                f"Engine P is restricted to single-group internal benchmarking (§ 1 GWB / Art. 101 TFEU); "
+                f"received {len(groups)} distinct group_id values: {sorted(groups)[:5]}"
+            )
     valid, excluded = excluded_lines(fill_product_codes(lines))
     df = normalise_lines(valid)
     scale = 12.0 / annualise_months if annualise_months else 1.0

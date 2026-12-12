@@ -1,0 +1,143 @@
+"""Edge Collector v0.3 security hardening: k>=5 floor, nested-dir rejection, spill cleanup,
+overlapping-period rejection, optional stay_bucket suppression, BA routing, and external DPO memo."""
+
+from __future__ import annotations
+
+import csv
+
+import duckdb
+import pytest
+
+from vektor_alloc import catalog, dpo_memo, synth
+from vektor_alloc.edge.collector import PrivacyCheckError, run_collector
+
+
+def _read_parquet(path):
+    return duckdb.sql(f"SELECT * FROM read_parquet('{path.as_posix()}')").df()
+
+
+def _write_simple_fall(path, dis_dates: list[str], site_id: str = "990000101"):
+    with path.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(synth.FALL_HEADER)
+        for i, dis in enumerate(dis_dates):
+            row = [""] * len(synth.FALL_HEADER)
+            row[synth.FALL_HEADER.index("IK")] = "990000001"
+            row[synth.FALL_HEADER.index("Entlassender-Standort")] = site_id
+            row[synth.FALL_HEADER.index("Entgeltbereich")] = "DRG"
+            row[synth.FALL_HEADER.index("KH-internes-Kennzeichen")] = f"C-{i:04d}"
+            row[synth.FALL_HEADER.index("Aufnahmedatum")] = dis[:8] + "0800"
+            row[synth.FALL_HEADER.index("Entlassungsdatum")] = dis[:8] + "1800"
+            row[synth.FALL_HEADER.index("Leistungsgruppe")] = "LG001"
+            w.writerow(row)
+
+
+def test_k_below_5_is_refused(tmp_path, hospital_files):
+    for bad_k in (1, 2, 4):
+        with pytest.raises(ValueError, match="at least 5"):
+            run_collector(hospital_files["fall"], tmp_path / f"out_{bad_k}", k=bad_k)
+
+
+def test_nested_or_equal_local_and_out_dirs_are_refused(tmp_path, hospital_files):
+    out = tmp_path / "export"
+    with pytest.raises(ValueError, match="differ"):
+        run_collector(hospital_files["fall"], out, local_dir=out)
+    with pytest.raises(ValueError, match="inside out_dir"):
+        run_collector(hospital_files["fall"], out, local_dir=out / "nested_local")
+    with pytest.raises(ValueError, match="inside local_dir"):
+        run_collector(hospital_files["fall"], tmp_path / "local" / "nested_out", local_dir=tmp_path / "local")
+
+
+def test_spill_directory_is_removed_and_overlapping_periods_are_blocked(tmp_path):
+    local_dir = tmp_path / "local"
+    fall_jan_may = tmp_path / "fall_jan_may.csv"
+    fall_jan_jun = tmp_path / "fall_jan_jun.csv"
+    fall_q3 = tmp_path / "fall_q3.csv"
+
+    _write_simple_fall(fall_jan_may, ["20250115"] * 5 + ["20250520"] * 5)
+    _write_simple_fall(fall_jan_jun, ["20250115"] * 5 + ["20250520"] * 5 + ["20250610"] * 5)
+    _write_simple_fall(fall_q3, ["20250715"] * 5 + ["20250920"] * 5)
+
+    run1 = run_collector(fall_jan_may, tmp_path / "out1", local_dir=local_dir)
+    assert not (local_dir / ".duckdb_tmp").exists()
+    assert run1.manifest["privacy_checks"]["release_period_check"] == "passed"
+
+    # Overlapping YTD window (Jan-Jun after Jan-May) must fail closed!
+    with pytest.raises(PrivacyCheckError, match="Overlapping export window"):
+        run_collector(fall_jan_jun, tmp_path / "out2", local_dir=local_dir)
+
+    # Exact re-export of the same period is allowed; disjoint period (Jul-Sep) is also allowed.
+    run_same = run_collector(fall_jan_may, tmp_path / "out1_re", local_dir=local_dir)
+    assert run_same.manifest["privacy_checks"]["release_period_check"] == "passed"
+    run_q3 = run_collector(fall_q3, tmp_path / "out3", local_dir=local_dir)
+    assert run_q3.manifest["privacy_checks"]["release_period_check"] == "passed"
+
+
+def test_stay_bucket_suppression_parent_lock_and_dpo_disable(edge_run, tmp_path, hospital_files):
+    stay = _read_parquet(edge_run["out"] / "site_stay_bucket.parquet")
+    lg = _read_parquet(edge_run["out"] / "site_lg_year.parquet")
+    assert set(stay["stay_bucket"]) <= {"0_nights", "1_2_nights", "3plus_nights"}
+    assert (stay.loc[~stay["is_suppressed"], "case_count"] >= 5).all()
+    merged = stay.merge(
+        lg[["site_id", "data_year", "service_group_code", "care_setting", "is_suppressed"]],
+        on=["site_id", "data_year", "service_group_code", "care_setting"],
+        suffixes=("_stay", "_lg"),
+    )
+    assert not (merged["is_suppressed_lg"] & ~merged["is_suppressed_stay"]).any()
+
+    # DPO switch: omit stay_bucket completely
+    out_no_stay = tmp_path / "no_stay"
+    run = run_collector(hospital_files["fall"], out_no_stay, include_stay_buckets=False)
+    assert not (out_no_stay / "site_stay_bucket.parquet").exists()
+    assert run.manifest["privacy_checks"]["stay_bucket_parent_lock"] == "disabled_by_dpo_option"
+
+
+def test_belegabteilung_routing_lg_structure_and_external_dpo_memo(tmp_path, fixture_catalog_csv):
+    ha_rows = list(synth.FIXTURE_CATALOG.values())
+    ba_rows = [{**r, "vorhalte_br": round(r["vorhalte_br"] * 0.5, 4), "rdrg_br": round(r["rdrg_br"] * 0.5, 4)}
+               for r in ha_rows]
+    ba_csv = tmp_path / "ba_catalog.csv"
+    catalog.write_catalog_csv(ba_rows, ba_csv)
+
+    fall_csv = tmp_path / "Fall.csv"
+    grouping_csv = tmp_path / "grouping.csv"
+    lg_struct_csv = tmp_path / "Krankenhausstruktur_Leistungsgruppen.csv"
+
+    with fall_csv.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(synth.FALL_HEADER)
+        for i in range(10):
+            row = [""] * len(synth.FALL_HEADER)
+            row[synth.FALL_HEADER.index("IK")] = "990000001"
+            row[synth.FALL_HEADER.index("Entlassender-Standort")] = "990000101"
+            row[synth.FALL_HEADER.index("Entgeltbereich")] = "DRG"
+            row[synth.FALL_HEADER.index("KH-internes-Kennzeichen")] = f"CASE-BA-{i:03d}"
+            row[synth.FALL_HEADER.index("Aufnahmedatum")] = "202503010900"
+            row[synth.FALL_HEADER.index("Entlassungsdatum")] = "202503071000"
+            row[synth.FALL_HEADER.index("Leistungsgruppe")] = "LG001"
+            w.writerow(row)
+
+    with grouping_csv.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["IK", "KH-internes-Kennzeichen", "DRG", "Abteilungsart"])
+        for i in range(10):
+            w.writerow(["990000001", f"CASE-BA-{i:03d}", "F62C", "BA"])
+
+    with lg_struct_csv.open("w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f, delimiter=";")
+        w.writerow(["IK", "Erfassungszeitraum", "Standortnummer", "Leistungsgruppe", "LG-Bezug", "Zugewiesen"])
+        w.writerow(["990000001", "2025GJ", "990000101", "LG001", "1", "1"])
+
+    out_dir = tmp_path / "out"
+    run = run_collector(
+        fall_csv, out_dir, grouping_csv, fixture_catalog_csv,
+        beleg_catalog_csv=ba_csv, lg_structure_csv=lg_struct_csv,
+    )
+    lg = _read_parquet(out_dir / "site_lg_year.parquet")
+    expected_vbr = 10 * round(synth.FIXTURE_CATALOG["F62C"]["vorhalte_br"] * 0.5, 4)
+    assert lg.loc[0, "sum_vorhalte_br"] == pytest.approx(expected_vbr, abs=1e-3)
+    struct = _read_parquet(out_dir / "site_lg_structure.parquet")
+    assert struct["service_group_code"].tolist() == ["LG001"]
+
+    memo = dpo_memo.render_dpo_memo(run.manifest, organization="Modellverbund Test")
+    assert "Art. 9 Abs. 2 DSGVO" in memo and "§ 393 SGB V" in memo and "CASE-BA-000" not in memo

@@ -1,23 +1,26 @@
-"""Vektor-Alloc zero-PHI edge collector (v0.2).
+"""Vektor-Alloc zero-PHI edge collector (v0.3).
 
-Runs inside the hospital network. Reads the § 21 KHEntgG case file (Datei Fall, specification
-of 27.11.2026), an optional case-level grouping export (KH-internes-Kennzeichen -> aG-DRG 2027,
-taken from the hospital's own grouper), optional cleaned InEK 2027 HA and BA catalogs, and an
-optional non-patient Krankenhausstruktur_Leistungsgruppen.csv file. Writes aggregated,
-k-anonymised tables, an audit manifest, and an optional DPO legal-review memo. Case-level rows
-exist only in this process's in-memory database and are gone when it exits.
+Runs strictly inside the hospital network. Reads the § 21 KHEntgG case file (Datei Fall,
+specification of 27.11.2026), an optional case-level grouping export (KH-internes-Kennzeichen ->
+aG-DRG 2027), optional cleaned InEK 2027 HA and BA catalogs, and an optional non-patient
+Krankenhausstruktur_Leistungsgruppen.csv file. Writes aggregated, k-anonymised tables and an
+audit manifest. Case-level rows live only in an ephemeral in-memory DuckDB instance whose spill
+temp_directory is confined to a protected local subfolder and deleted when the run finishes.
 
 Checks enforced before anything is written (otherwise the run stops with PrivacyCheckError):
+  * k >= 5 hard floor (MIN_K = 5)
+  * local_dir and out_dir must neither coincide nor nest inside each other (Path.is_relative_to)
+  * fixed non-overlapping export-period check against local_dir/release_history.json (blocks
+    overlapping YTD exports such as Jan-May followed by Jan-Jun that allow subtraction attacks)
   * outputs contain only allow-listed columns and no value equal to any case key
   * at most MAX_SITES distinct sites, all 9-digit Standortnummern
   * every published cell covers at least k cases (including stay_bucket sub-cubes)
-  * secondary suppression: inside every group whose total can be derived, the suppressed cells
-    add up to 0 or to at least k cases, so no small cell can be recovered by subtraction
-  * stay_bucket inherits parent LG suppression so no small LG can be reconstructed via stay buckets
-  * the DRG detail reconciles exactly to the published Leistungsgruppe totals
+  * secondary suppression: inside every additive partition, suppressed cells sum to 0 or >= k
+  * stay_bucket inherits parent LG suppression (optional --no-stay-buckets disables it entirely)
+  * DRG detail reconciles exactly to published Leistungsgruppe totals
 
-Only the columns named in the mapping file are read. The manifest lists every other column of
-the input file as present but not read.
+DPO / legal memo generation lives outside `edge/` in `vektor_alloc.dpo_memo` so hospital IT only
+audits the minimal code that runs inside the hospital network.
 
 Usage:
   vektor-edge --fall Fall.csv --grouping grouping.csv --catalog aG-DRG_2027_HA.csv --out vektor_out --audit-csv
@@ -30,6 +33,8 @@ import csv
 import hashlib
 import io
 import json
+import os
+import shutil
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from importlib import resources
@@ -37,12 +42,14 @@ from pathlib import Path
 
 import duckdb
 
-TOOL_VERSION = "0.2.4"
-SCHEMA_VERSION = "vektor-alloc-edge-v0.2"
+TOOL_VERSION = "0.3.0"
+SCHEMA_VERSION = "vektor-alloc-edge-v0.3"
+MIN_K = 5
 DEFAULT_K = 5
 MAX_SITES = 200
 SITE_PATTERN = "^[0-9]{9}$"
 DRG_PATTERN = "^[A-Z0-9][0-9]{2}[A-Z]$"
+EXPORT_PERIOD_POLICY = "fixed_non_overlapping"
 
 OUTPUT_COLUMNS = {
     "site_lg_year": [
@@ -70,7 +77,15 @@ OPTIONAL_OUTPUT_COLUMNS = {
     ],
 }
 
-# Grains compared in the local audit, to show why the published grain is annual.
+_ALLOWED_OUTPUT_NAMES = frozenset(OUTPUT_COLUMNS) | frozenset(OPTIONAL_OUTPUT_COLUMNS)
+_ALLOWED_WEIGHT_PARTS = frozenset({"vbr", "rdrg"})
+_ALLOWED_CATALOG_ALIASES = frozenset({"k", "kb"})
+_ALLOWED_SUPPRESSION_TABLES = frozenset({"agg_lg", "agg_drg", "agg_q", "agg_stay"})
+_ALLOWED_SQL_COLS = frozenset({
+    "site_id", "data_year", "care_setting", "service_group_code", "drg_code",
+    "period_quarter", "stay_bucket",
+})
+
 DIAGNOSTIC_GRAINS = {
     "month x LG x DRG": "site_id, DATE_TRUNC('month', dis_date), service_group_code, drg_code, care_setting",
     "year x LG x DRG": "site_id, YEAR(dis_date), service_group_code, drg_code, care_setting",
@@ -90,6 +105,16 @@ def _q(text) -> str:
 def _ident(name: str) -> str:
     """SQL identifier."""
     return '"' + name.replace('"', '""') + '"'
+
+
+def _fetch_one(con: duckdb.DuckDBPyConnection, sql: str, params=None):
+    """Execute on `con` (sees TEMP tables) and drain all rows via fetchall() (DuckDB 2.0 safe)."""
+    rows = con.execute(sql, params).fetchall() if params is not None else con.execute(sql).fetchall()
+    return rows[0] if rows else None
+
+
+def _fetch_all(con: duckdb.DuckDBPyConnection, sql: str, params=None) -> list:
+    return con.execute(sql, params).fetchall() if params is not None else con.execute(sql).fetchall()
 
 
 def load_mapping(path: Path | None = None) -> dict:
@@ -122,24 +147,30 @@ def _csv_source(path: Path, options: dict) -> str:
 
 
 def _columns(con, relation: str) -> list[str]:
-    return [d[0] for d in con.execute(f"SELECT * FROM {relation} LIMIT 0").description]
+    con.execute(f"SELECT * FROM {relation} LIMIT 0")
+    desc = con.description
+    con.fetchall()
+    return [d[0] for d in desc]
 
 
 def _suppression(table: str, group_cols: list[str], order_cols: list[str], k: int) -> str:
-    """Primary suppression (n < k) plus secondary suppression of the next-smallest cell.
-
-    Cells are ranked by size inside each group. Primary cells are always the smallest, so if
-    their sum is between 1 and k-1 the next cell up (which has n >= k) is suppressed as well.
-    """
+    """Primary suppression (n < k) plus secondary suppression of the next-smallest cell."""
+    if table not in _ALLOWED_SUPPRESSION_TABLES:
+        raise ValueError(f"Unsupported suppression table {table!r}")
+    if not set(group_cols) <= _ALLOWED_SQL_COLS or not set(order_cols) <= _ALLOWED_SQL_COLS:
+        raise ValueError("Unsupported suppression column name")
+    k_int = int(k)
+    if k_int < MIN_K:
+        raise ValueError(f"k must be at least {MIN_K}")
     group = ", ".join(group_cols)
     order = ", ".join(order_cols)
     return f"""
-        SELECT *, (n < {k}) OR (p_sum > 0 AND p_sum < {k} AND rn = p_cnt + 1) AS suppressed
+        SELECT *, (n < {k_int}) OR (p_sum > 0 AND p_sum < {k_int} AND rn = p_cnt + 1) AS suppressed
         FROM (
             SELECT *,
                 ROW_NUMBER() OVER (PARTITION BY {group} ORDER BY n, {order}) AS rn,
-                SUM(CASE WHEN n < {k} THEN 1 ELSE 0 END) OVER (PARTITION BY {group}) AS p_cnt,
-                SUM(CASE WHEN n < {k} THEN n ELSE 0 END) OVER (PARTITION BY {group}) AS p_sum
+                SUM(CASE WHEN n < {k_int} THEN 1 ELSE 0 END) OVER (PARTITION BY {group}) AS p_cnt,
+                SUM(CASE WHEN n < {k_int} THEN n ELSE 0 END) OVER (PARTITION BY {group}) AS p_sum
             FROM {table}
         )"""
 
@@ -165,11 +196,11 @@ def _catalog_select(catalog_csv: Path) -> str:
 
 
 def _effective_weight_sql(part: str, alias: str = "k") -> str:
-    """Effective weight per case (FPV 2027 day counting); mirrors vektor_alloc.catalog.effective_weights.
-
-    Transferred cases get the transfer deduction (§ 3) instead of the short-stay deduction, except for
-    Verlegungs-Fallpauschalen, which get the short-stay deduction (§ 1 Abs. 1 Satz 3, Abs. 3 Satz 2).
-    """
+    """Effective weight per case (FPV 2027 day counting); mirrors vektor_alloc.catalog.effective_weights."""
+    if part not in _ALLOWED_WEIGHT_PARTS:
+        raise ValueError(f"part must be one of {sorted(_ALLOWED_WEIGHT_PARTS)}, got {part!r}")
+    if alias not in _ALLOWED_CATALOG_ALIASES:
+        raise ValueError(f"alias must be one of {sorted(_ALLOWED_CATALOG_ALIASES)}, got {alias!r}")
     return f"""CASE WHEN {alias}.drg_code IS NULL OR c.care_setting <> 'INPATIENT' THEN NULL ELSE
             {alias}.{part}
             + CASE WHEN {alias}.ogvd_first IS NOT NULL AND c.los >= {alias}.ogvd_first
@@ -181,6 +212,69 @@ def _effective_weight_sql(part: str, alias: str = "k") -> str:
                              THEN ({alias}.ugvd_first - c.los + 1) * {alias}.ugvd_{part} ELSE 0 END
               END
         END"""
+
+
+def _validate_directories(out_dir: Path, local_dir: Path) -> None:
+    """Ensure out_dir and local_dir are completely disjoint (never equal and never nested)."""
+    out_res = out_dir.resolve()
+    loc_res = local_dir.resolve()
+    if loc_res == out_res:
+        raise ValueError("local_dir must differ from out_dir: the local audit must not be exported")
+    if loc_res.is_relative_to(out_res):
+        raise ValueError("local_dir must not be inside out_dir: exact local audit counts would ship with the export")
+    if out_res.is_relative_to(loc_res):
+        raise ValueError("out_dir must not be inside local_dir: keep export and local audit folders separate")
+
+
+def _check_and_record_release_history(
+    local_dir: Path,
+    sites: list[str],
+    first_month: str | None,
+    last_month: str | None,
+    allow_overlap: bool = False,
+) -> dict:
+    """Enforce the fixed non-overlapping export-period rule across runs."""
+    history_path = local_dir / "release_history.json"
+    history = json.loads(history_path.read_text(encoding="utf-8")) if history_path.exists() else []
+    site_set = set(sites)
+    if first_month and last_month and not allow_overlap:
+        for prev in history:
+            prev_sites = set(prev.get("sites", []))
+            if not (site_set & prev_sites):
+                continue
+            p_first, p_last = prev.get("first_month"), prev.get("last_month")
+            if not p_first or not p_last:
+                continue
+            same_window = (p_first == first_month and p_last == last_month)
+            overlaps = not (last_month < p_first or first_month > p_last)
+            if overlaps and not same_window:
+                raise PrivacyCheckError(
+                    f"Overlapping export window ({first_month}..{last_month}) conflicts with prior release "
+                    f"({p_first}..{p_last}); export only fixed, non-overlapping periods (full quarters or years) "
+                    "to prevent differencing attacks"
+                )
+    entry = {
+        "recorded_at_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "sites": sorted(site_set),
+        "first_month": first_month,
+        "last_month": last_month,
+        "policy": EXPORT_PERIOD_POLICY,
+    }
+    if first_month and last_month:
+        if not any(
+            set(h.get("sites", [])) == site_set
+            and h.get("first_month") == first_month
+            and h.get("last_month") == last_month
+            for h in history
+        ):
+            history.append(entry)
+            history_path.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+    return {
+        "policy": EXPORT_PERIOD_POLICY,
+        "window": f"{first_month}..{last_month}" if first_month and last_month else None,
+        "history_entries": len(history),
+        "overlap_check": "bypassed" if allow_overlap else "passed",
+    }
 
 
 def _stage_cases(
@@ -261,9 +355,7 @@ def _stage_cases(
                 raise ValueError(f"{grouping_csv.name} lacks column {g_cols[field]!r}")
         g_ik = f"TRIM(g.{_ident(g_cols['ik'])})" if g_cols.get("ik") in g_header else "''"
         dept_col = g_cols.get("department_type", "Abteilungsart")
-        g_dept = (
-            f"UPPER(TRIM(g.{_ident(dept_col)}))" if dept_col in g_header else "'HA'"
-        )
+        g_dept = f"UPPER(TRIM(g.{_ident(dept_col)}))" if dept_col in g_header else "'HA'"
         con.execute(f"""
             CREATE TEMP TABLE grouping_raw AS
             SELECT COALESCE({g_ik}, '') AS ik,
@@ -285,9 +377,9 @@ def _stage_cases(
         )
         dept_expr = "COALESCE(g.dept_type, 'HA')"
         source = f"cases_typed c LEFT JOIN grouping g ON {join}"
-        raw_rows, dedup_rows = con.execute(
-            "SELECT (SELECT COUNT(*) FROM grouping_raw), (SELECT COUNT(*) FROM grouping)"
-        ).fetchone()
+        raw_rows, dedup_rows = _fetch_one(
+            con, "SELECT (SELECT COUNT(*) FROM grouping_raw), (SELECT COUNT(*) FROM grouping)"
+        )
         read_g_cols = [g_cols[f] for f in ("ik", "case_key", "drg_code") if g_cols.get(f) in g_header]
         if dept_col in g_header:
             read_g_cols.append(dept_col)
@@ -333,10 +425,10 @@ def _stage_cases(
             catalog_info = {
                 "file": catalog_csv.name,
                 "sha256": sha256_file(catalog_csv),
-                "drg_count": con.execute("SELECT COUNT(*) FROM catalog_ha").fetchone()[0],
+                "drg_count": _fetch_one(con, "SELECT COUNT(*) FROM catalog_ha")[0],
                 "beleg_file": beleg_catalog_csv.name,
                 "beleg_sha256": sha256_file(beleg_catalog_csv),
-                "beleg_drg_count": con.execute("SELECT COUNT(*) FROM catalog_ba").fetchone()[0],
+                "beleg_drg_count": _fetch_one(con, "SELECT COUNT(*) FROM catalog_ba")[0],
             }
         else:
             con.execute(f"""
@@ -351,7 +443,7 @@ def _stage_cases(
             catalog_info = {
                 "file": catalog_csv.name,
                 "sha256": sha256_file(catalog_csv),
-                "drg_count": con.execute("SELECT COUNT(*) FROM catalog_ha").fetchone()[0],
+                "drg_count": _fetch_one(con, "SELECT COUNT(*) FROM catalog_ha")[0],
             }
     else:
         con.execute("""
@@ -364,28 +456,29 @@ def _stage_cases(
         """)
 
     read_cols = sorted(columns[f] for f in columns if columns[f] in present)
-    rows_read, invalid, out_of_scope, aggregated = con.execute("""
+    rows_read, invalid, out_of_scope, aggregated = _fetch_one(con, """
         SELECT COUNT(*),
                COUNT(*) FILTER (WHERE NOT is_valid),
                COUNT(*) FILTER (WHERE is_valid AND care_setting IS NULL),
                COUNT(*) FILTER (WHERE is_valid AND care_setting IS NOT NULL)
         FROM cases_typed
-    """).fetchone()
-    ungrouped, invalid_drg, valued, ba_cases = con.execute("""
+    """)
+    ungrouped, invalid_drg, valued, ba_cases = _fetch_one(con, """
         SELECT COUNT(*) FILTER (WHERE drg_code = '*UNGROUPED*'),
                COUNT(*) FILTER (WHERE drg_code = '*INVALID*'),
                COUNT(*) FILTER (WHERE is_valued),
                COUNT(*) FILTER (WHERE dept_type = 'BA')
         FROM case_weights
-    """).fetchone()
-    lg_missing, lg_invalid, lg_999 = con.execute("""
+    """)
+    lg_missing, lg_invalid, lg_999 = _fetch_one(con, """
         SELECT COUNT(*) FILTER (WHERE service_group_code = '*MISSING*'),
                COUNT(*) FILTER (WHERE service_group_code = '*INVALID*'),
                COUNT(*) FILTER (WHERE service_group_code = 'LG999')
         FROM case_weights
-    """).fetchone()
-    first, last = con.execute("SELECT MIN(dis_date), MAX(dis_date) FROM case_weights").fetchone()
-    by_setting = dict(con.execute("SELECT care_setting, COUNT(*) FROM case_weights GROUP BY 1 ORDER BY 1").fetchall())
+    """)
+    first, last = _fetch_one(con, "SELECT MIN(dis_date), MAX(dis_date) FROM case_weights")
+    by_setting = dict(_fetch_all(con, "SELECT care_setting, COUNT(*) FROM case_weights GROUP BY 1 ORDER BY 1"))
+    distinct_sites = [r[0] for r in _fetch_all(con, "SELECT DISTINCT site_id FROM case_weights ORDER BY 1")]
 
     return {
         "fall": {
@@ -395,6 +488,7 @@ def _stage_cases(
         },
         "grouping": grouping_info,
         "catalog": catalog_info,
+        "sites": distinct_sites,
         "row_accounting": {
             "rows_read": rows_read,
             "rows_invalid": invalid,
@@ -449,8 +543,8 @@ def _stage_lg_structure(con, lg_structure_csv: Path, options: dict) -> dict:
           AND UPPER(TRIM({_ident('Leistungsgruppe')})) IN ({lg_codes})
         ORDER BY site_id, reporting_period, service_group_code
     """)
-    rows_total = con.execute(f"SELECT COUNT(*) FROM {src}").fetchone()[0]
-    rows_valid = con.execute("SELECT COUNT(*) FROM out_site_lg_structure").fetchone()[0]
+    rows_total = _fetch_one(con, f"SELECT COUNT(*) FROM {src}")[0]
+    rows_valid = _fetch_one(con, "SELECT COUNT(*) FROM out_site_lg_structure")[0]
     return {
         "file": lg_structure_csv.name,
         "sha256": sha256_file(lg_structure_csv),
@@ -459,7 +553,7 @@ def _stage_lg_structure(con, lg_structure_csv: Path, options: dict) -> dict:
     }
 
 
-def _aggregate(con, k: int, has_catalog: bool) -> None:
+def _aggregate(con, k: int, has_catalog: bool, include_stay_buckets: bool = True) -> None:
     valued = "COUNT(*) FILTER (WHERE is_valued)" if has_catalog else "CAST(NULL AS BIGINT)"
     con.execute(f"""
         CREATE TEMP TABLE agg_lg AS
@@ -543,43 +637,53 @@ def _aggregate(con, k: int, has_catalog: bool) -> None:
         ORDER BY site_id, period_quarter, care_setting
     """)
 
-    # Stay-bucket sub-cube (0_nights / 1_2_nights / 3plus_nights) for 2027 same-day Hybrid-DRG
-    # EBM downgrade and 2028 Kurzzeitfallpauschalen analysis. Inherits parent LG suppression.
-    con.execute("""
-        CREATE TEMP TABLE agg_stay AS
-        SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year, service_group_code, care_setting,
-               stay_bucket, COUNT(*) AS n, SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg
-        FROM case_weights GROUP BY ALL
-    """)
-    con.execute(
-        "CREATE TEMP TABLE stay_inner AS "
-        + _suppression(
-            "agg_stay", ["site_id", "data_year", "service_group_code", "care_setting"], ["stay_bucket"], k
+    if include_stay_buckets:
+        con.execute("""
+            CREATE TEMP TABLE agg_stay AS
+            SELECT site_id, CAST(YEAR(dis_date) AS INTEGER) AS data_year, service_group_code, care_setting,
+                   stay_bucket, COUNT(*) AS n, SUM(vbr_eff) AS sum_vbr, SUM(rdrg_eff) AS sum_rdrg
+            FROM case_weights GROUP BY ALL
+        """)
+        con.execute(
+            "CREATE TEMP TABLE stay_inner AS "
+            + _suppression(
+                "agg_stay", ["site_id", "data_year", "service_group_code", "care_setting"], ["stay_bucket"], k
+            )
         )
-    )
-    con.execute("""
-        CREATE TEMP TABLE stay_flagged AS
-        SELECT s.site_id, s.data_year, s.service_group_code, s.care_setting, s.stay_bucket,
-               s.n, s.sum_vbr, s.sum_rdrg,
-               (s.suppressed OR l.suppressed) AS suppressed
-        FROM stay_inner s
-        JOIN lg_flagged l USING (site_id, data_year, service_group_code, care_setting)
-    """)
-    con.execute("""
-        CREATE TEMP TABLE out_site_stay_bucket AS
-        SELECT site_id, data_year, service_group_code, care_setting, stay_bucket,
-            CASE WHEN suppressed THEN NULL ELSE n END AS case_count,
-            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_vbr, 4) END AS sum_vorhalte_br,
-            CASE WHEN suppressed THEN NULL ELSE ROUND(sum_rdrg, 4) END AS sum_rdrg_br,
-            suppressed AS is_suppressed
-        FROM stay_flagged
-        ORDER BY site_id, data_year, service_group_code, care_setting, stay_bucket
-    """)
+        con.execute("""
+            CREATE TEMP TABLE stay_flagged AS
+            SELECT s.site_id, s.data_year, s.service_group_code, s.care_setting, s.stay_bucket,
+                   s.n, s.sum_vbr, s.sum_rdrg,
+                   (s.suppressed OR l.suppressed) AS suppressed
+            FROM stay_inner s
+            JOIN lg_flagged l USING (site_id, data_year, service_group_code, care_setting)
+        """)
+        con.execute("""
+            CREATE TEMP TABLE out_site_stay_bucket AS
+            SELECT site_id, data_year, service_group_code, care_setting, stay_bucket,
+                CASE WHEN suppressed THEN NULL ELSE n END AS case_count,
+                CASE WHEN suppressed THEN NULL ELSE ROUND(sum_vbr, 4) END AS sum_vorhalte_br,
+                CASE WHEN suppressed THEN NULL ELSE ROUND(sum_rdrg, 4) END AS sum_rdrg_br,
+                suppressed AS is_suppressed
+            FROM stay_flagged
+            ORDER BY site_id, data_year, service_group_code, care_setting, stay_bucket
+        """)
 
 
-def _privacy_checks(con, k: int, has_lg_structure: bool = False) -> dict:
+def _privacy_checks(
+    con,
+    k: int,
+    has_lg_structure: bool = False,
+    include_stay_buckets: bool = True,
+) -> dict:
     problems = []
-    for name, allowed in OUTPUT_COLUMNS.items():
+    active_tables = {
+        name: cols for name, cols in OUTPUT_COLUMNS.items()
+        if include_stay_buckets or name != "site_stay_bucket"
+    }
+    for name, allowed in active_tables.items():
+        if name not in _ALLOWED_OUTPUT_NAMES:
+            raise PrivacyCheckError(f"Unrecognised output table {name!r}")
         actual = _columns(con, f"out_{name}")
         if actual != allowed:
             problems.append(f"{name}: columns {actual} differ from the allow-list")
@@ -588,70 +692,78 @@ def _privacy_checks(con, k: int, has_lg_structure: bool = False) -> dict:
         if actual != OPTIONAL_OUTPUT_COLUMNS["site_lg_structure"]:
             problems.append(f"site_lg_structure: columns {actual} differ from the allow-list")
 
-    sites, bad_sites = con.execute(f"""
+    sites, bad_sites = _fetch_one(con, f"""
         SELECT COUNT(DISTINCT site_id),
                COUNT(*) FILTER (WHERE NOT regexp_full_match(site_id, '{SITE_PATTERN}'))
         FROM out_site_lg_year
-    """).fetchone()
+    """)
     if sites > MAX_SITES:
         problems.append(f"{sites} distinct sites exceed the limit of {MAX_SITES}; check the site column mapping")
     if bad_sites:
         problems.append(f"{bad_sites} rows have a site id that is not a 9-digit Standortnummer")
 
-    smallest = {}
-    for name, where in (
+    cell_checks = [
         ("site_lg_year", "NOT is_suppressed"),
         ("site_lg_drg_year", "TRUE"),
         ("site_quarter", "NOT is_suppressed"),
-        ("site_stay_bucket", "NOT is_suppressed"),
-    ):
-        value = con.execute(f"SELECT MIN(case_count) FROM out_{name} WHERE {where}").fetchone()[0]
+    ]
+    if include_stay_buckets:
+        cell_checks.append(("site_stay_bucket", "NOT is_suppressed"))
+
+    smallest = {}
+    for name, where in cell_checks:
+        value = _fetch_one(con, f"SELECT MIN(case_count) FROM out_{name} WHERE {where}")[0]
         smallest[name] = value
         if value is not None and value < k:
             problems.append(f"{name}: a published cell has {value} cases, below k={k}")
 
-    for table, group in (
+    part_checks = [
         ("lg_flagged", "site_id, data_year, care_setting"),
         ("drg_flagged", "site_id, data_year, service_group_code, care_setting"),
         ("q_flagged", "site_id, data_year, care_setting"),
-        ("stay_flagged", "site_id, data_year, service_group_code, care_setting"),
-    ):
-        exposed = con.execute(f"""
+    ]
+    if include_stay_buckets:
+        part_checks.append(("stay_flagged", "site_id, data_year, service_group_code, care_setting"))
+
+    k_int = int(k)
+    for table, group in part_checks:
+        exposed = _fetch_one(con, f"""
             SELECT COUNT(*) FROM (
                 SELECT {group}, SUM(CASE WHEN suppressed THEN n ELSE 0 END) AS s, SUM(n) AS total
                 FROM {table} GROUP BY ALL
-            ) WHERE s > 0 AND s < {k} AND total >= {k}
-        """).fetchone()[0]
+            ) WHERE s > 0 AND s < ? AND total >= ?
+        """, [k_int, k_int])[0]
         if exposed:
             problems.append(f"{table}: {exposed} groups would expose suppressed cells by subtraction")
 
-    unreconciled = con.execute("""
+    unreconciled = _fetch_one(con, """
         SELECT COUNT(*) FROM out_site_lg_year l
         LEFT JOIN (
             SELECT site_id, data_year, service_group_code, care_setting, SUM(case_count) AS n
             FROM out_site_lg_drg_year GROUP BY ALL
         ) d USING (site_id, data_year, service_group_code, care_setting)
         WHERE NOT l.is_suppressed AND (d.n IS NULL OR d.n <> l.case_count)
-    """).fetchone()[0]
+    """)[0]
     if unreconciled:
         problems.append(f"{unreconciled} published LG cells do not reconcile with their DRG detail")
 
-    stay_parent_leak = con.execute("""
-        SELECT COUNT(*) FROM out_site_stay_bucket s
-        JOIN out_site_lg_year l USING (site_id, data_year, service_group_code, care_setting)
-        WHERE l.is_suppressed AND NOT s.is_suppressed
-    """).fetchone()[0]
-    if stay_parent_leak:
-        problems.append(f"{stay_parent_leak} stay_bucket rows published for a suppressed parent LG")
+    if include_stay_buckets:
+        stay_parent_leak = _fetch_one(con, """
+            SELECT COUNT(*) FROM out_site_stay_bucket s
+            JOIN out_site_lg_year l USING (site_id, data_year, service_group_code, care_setting)
+            WHERE l.is_suppressed AND NOT s.is_suppressed
+        """)[0]
+        if stay_parent_leak:
+            problems.append(f"{stay_parent_leak} stay_bucket rows published for a suppressed parent LG")
 
-    leaked = con.execute("""
+    leaked = _fetch_one(con, """
         SELECT COUNT(*) FROM (SELECT DISTINCT case_key FROM cases_typed) c
         WHERE c.case_key IN (
             SELECT site_id FROM out_site_lg_year
             UNION SELECT service_group_code FROM out_site_lg_year
             UNION SELECT drg_code FROM out_site_lg_drg_year
         )
-    """).fetchone()[0]
+    """)[0]
     if leaked:
         problems.append(f"{leaked} case keys appear as values in the output")
 
@@ -659,30 +771,28 @@ def _privacy_checks(con, k: int, has_lg_structure: bool = False) -> dict:
         raise PrivacyCheckError("; ".join(problems))
 
     return {
-        "k_threshold": k,
+        "k_threshold": k_int,
+        "k_floor_enforced": MIN_K,
         "distinct_sites": sites,
         "max_sites_allowed": MAX_SITES,
         "smallest_published_cell": smallest,
         "secondary_suppression": "passed",
-        "stay_bucket_parent_lock": "passed",
+        "stay_bucket_parent_lock": "passed" if include_stay_buckets else "disabled_by_dpo_option",
         "drg_detail_reconciles_to_lg_totals": "passed",
         "case_keys_in_output": 0,
+        "export_period_policy": EXPORT_PERIOD_POLICY,
     }
 
 
 def _suppressed_share(con) -> float | None:
-    suppressed_cases, total_cases = con.execute(
-        "SELECT SUM(n) FILTER (WHERE suppressed), SUM(n) FROM lg_flagged"
-    ).fetchone()
+    suppressed_cases, total_cases = _fetch_one(
+        con, "SELECT SUM(n) FILTER (WHERE suppressed), SUM(n) FROM lg_flagged"
+    )
     return round((suppressed_cases or 0) / total_cases, 4) if total_cases else None
 
 
 def protect_count(count, k: int):
-    """A patient count fit for export: 0 stays 0, 1..k-1 becomes '<k', larger counts round to base 5.
-
-    Rounding every exported count stops exact differencing between them (rows read minus rows
-    aggregated, for instance), so a suppressed small count cannot be recovered from the manifest.
-    """
+    """A patient count fit for export: 0 stays 0, 1..k-1 becomes '<k', larger counts round to base 5."""
     if count is None:
         return None
     if isinstance(count, dict):
@@ -698,11 +808,12 @@ def protect_count(count, k: int):
 
 def _grain_diagnostics(con, k: int) -> dict:
     result = {}
+    k_int = int(k)
     for label, keys in DIAGNOSTIC_GRAINS.items():
-        cells, small, cases, small_cases = con.execute(f"""
-            SELECT COUNT(*), COUNT(*) FILTER (WHERE n < {k}), SUM(n), SUM(n) FILTER (WHERE n < {k})
+        cells, small, cases, small_cases = _fetch_one(con, f"""
+            SELECT COUNT(*), COUNT(*) FILTER (WHERE n < ?), SUM(n), SUM(n) FILTER (WHERE n < ?)
             FROM (SELECT COUNT(*) AS n FROM case_weights GROUP BY {keys})
-        """).fetchone()
+        """, [k_int, k_int])
         result[label] = {
             "cells": cells,
             "cells_below_k": round(small / cells, 4) if cells else None,
@@ -711,23 +822,34 @@ def _grain_diagnostics(con, k: int) -> dict:
     return result
 
 
-def _write_outputs(con, out_dir: Path, audit_csv: bool, has_lg_structure: bool = False) -> dict:
-    tables = dict(OUTPUT_COLUMNS)
+def _write_outputs(
+    con,
+    out_dir: Path,
+    audit_csv: bool,
+    has_lg_structure: bool = False,
+    include_stay_buckets: bool = True,
+) -> dict:
+    tables = {
+        name: cols for name, cols in OUTPUT_COLUMNS.items()
+        if include_stay_buckets or name != "site_stay_bucket"
+    }
     if has_lg_structure:
         tables.update(OPTIONAL_OUTPUT_COLUMNS)
     written = {}
     for name, columns in tables.items():
+        if name not in _ALLOWED_OUTPUT_NAMES:
+            raise PrivacyCheckError(f"Unrecognised output table {name!r}")
         parquet = out_dir / f"{name}.parquet"
         con.execute(f"COPY out_{name} TO {_q(parquet.as_posix())} (FORMAT PARQUET)")
         entry = {
             "file": parquet.name,
-            "rows": con.execute(f"SELECT COUNT(*) FROM out_{name}").fetchone()[0],
+            "rows": _fetch_one(con, f"SELECT COUNT(*) FROM out_{name}")[0],
             "sha256": sha256_file(parquet),
         }
         if "is_suppressed" in columns:
-            entry["suppressed_rows"] = con.execute(
-                f"SELECT COUNT(*) FROM out_{name} WHERE is_suppressed"
-            ).fetchone()[0]
+            entry["suppressed_rows"] = _fetch_one(
+                con, f"SELECT COUNT(*) FROM out_{name} WHERE is_suppressed"
+            )[0]
         if audit_csv:
             csv_path = out_dir / f"{name}.csv"
             con.execute(f"COPY out_{name} TO {_q(csv_path.as_posix())} (HEADER, DELIMITER ';')")
@@ -737,73 +859,10 @@ def _write_outputs(con, out_dir: Path, audit_csv: bool, has_lg_structure: bool =
     return written
 
 
-def render_dpo_memo(manifest: dict, organization: str = "Pilot Hospital Group") -> str:
-    """Generate a 2-page technical-legal anonymisation memo for DPO / § 393 SGB V review.
-
-    Built strictly from the exported manifest (zero patient counts below k, zero PHI).
-    """
-    checks = manifest["privacy_checks"]
-    fall = manifest["inputs"]["fall"]
-    unread = fall["columns_present_not_read"]
-    read = fall["columns_read"]
-    k = checks["k_threshold"]
-    out_rows = "\n".join(
-        f"| `{entry['file']}` | {entry['rows']} | {entry.get('suppressed_rows', 0)} | `{entry['sha256'][:16]}...` |"
-        for entry in manifest["outputs"].values()
-    )
-    return f"""# Technical Anonymisation Specification (DPO & Legal Review)
-
-**Scope:** `{organization}` — Vektor-Alloc Edge Collector `v{manifest['tool_version']}` (`{manifest['schema_version']}`)
-**Generated (UTC):** `{manifest['generated_at_utc']}`
-**Input Specification:** {manifest['input_specification']}
-
-> **Legal Notice:** This document is a technical specification prepared to support review by the hospital's Data Protection Officer (*Datenschutzbeauftragter*) and legal counsel regarding DSGVO Art. 4 Nr. 1 / Recital 26 and § 393 SGB V. It does not constitute legal advice.
-
----
-
-## 1. Architectural Boundary (Zero-PHI Egress)
-
-All case-level processing executes strictly **inside the hospital's local network** inside an ephemeral in-memory DuckDB process (`:memory:`). No temporary database files are written to disk, and no network connections are opened during execution. Only k-anonymised aggregate tables (`out_dir/`) leave hospital premises; exact data-quality counts and suppression shares are written to a physically separate local directory (`<out_dir>_local/local_audit.json`) that stays inside the hospital.
-
-## 2. Data Minimisation (Unread PII Columns)
-
-* **Columns read ({len(read)}):** `{', '.join(read)}` (`KH-internes-Kennzeichen` is used solely for in-memory join to the hospital's own 2027 grouper export and is verified absent from all outputs).
-* **Columns present in `Fall.csv` but never read ({len(unread)}):** `{', '.join(unread[:15])}`{" ..." if len(unread) > 15 else ""}.
-
-## 3. Formal Anonymisation & Fail-Closed Controls
-
-Before a single byte is written to `out_dir/`, `collector.py` runs six hard assertions. Any violation raises `PrivacyCheckError` and aborts with **zero files written**:
-
-1. **Strict Column Allow-List:** Only predefined aggregate columns are permitted in each output table.
-2. **Site-ID Sanity Guard:** Distinct sites `{checks['distinct_sites']}` (cap `{checks['max_sites_allowed']}`); every `site_id` matches the 9-digit InEK *Standortnummer* pattern.
-3. **Primary k-Anonymity (`k = {k}`):** Every published cell covers at least `{k}` cases (`smallest_published_cell = {checks['smallest_published_cell']}`). Suppressed rows carry `NULL` for all numeric measures.
-4. **Secondary Suppression (Anti-Differencing):** Inside every additive partition (`site_lg_year`, `site_lg_drg_year`, `site_quarter`, `site_stay_bucket`), suppressed cells sum either to `0` or to `>= {k}` (`secondary_suppression = {checks['secondary_suppression']}`), preventing recovery of any small cell by subtracting published cells from a total.
-5. **Cross-Table Parent Lock & Reconciliation:** `stay_bucket` inherits parent LG suppression (`stay_bucket_parent_lock = {checks['stay_bucket_parent_lock']}`), and DRG detail rolls small cells into `*OTHER*` reconciling exactly to published LG totals (`drg_detail_reconciles_to_lg_totals = {checks['drg_detail_reconciles_to_lg_totals']}`).
-6. **Manifest Count Protection & Key Leak Check:** `case_keys_in_output = {checks['case_keys_in_output']}`. In `manifest.json`, patient-derived counts `1..{k - 1}` are masked as `<{k}` and counts `>= {k}` are rounded to multiples of 5 to block differencing across metadata fields.
-
-## 4. Exported Artifacts & Chain of Custody
-
-| Artifact | Rows | Suppressed Rows | SHA-256 (prefix) |
-|---|---:|---:|---|
-{out_rows}
-
-## 5. Counsel & DPO Sign-Off Questions (Pre-Pilot Gate)
-
-Before running on live hospital § 21 data, DPO and external counsel should confirm in writing:
-
-1. **§ 393 SGB V (BSI C5) & DSGVO AVV Boundary:** Does local on-premise execution exporting only `out_dir/` (`k >= {k}`, primary + secondary suppression) produce anonymised data under DSGVO Art. 4 Nr. 1 / Recital 26, placing downstream analytics outside § 393 SGB V and Art. 28 DSGVO?
-2. **Threshold & Dominance Rules:** Is `k = {k}` sufficient under DSGVO and applicable state hospital law (*Landeskrankenhausgesetz*), or should pilots default to `--k 10` and/or add a `(p, q)` / `(n, k)` dominance rule on continuous sums (`sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`)?
-3. **EU MDR Non-Qualification:** Confirm that financial/capacity modeling without patient-level or clinical decision support falls outside EU MDR (Regulation 2017/745).
-4. **Excluded Staffing Tables:** `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are intentionally not exported by v0.2 to avoid specialist re-identification.
-
-*Audit reference:* Full review brief in `docs/PRIVACY_LEGAL_REVIEW_BRIEF.md`; source code in `src/vektor_alloc/edge/collector.py` and `src/vektor_alloc/edge/s21_fall_2026_2027.json`.
-"""
-
-
 @dataclass
 class CollectorRun:
-    manifest: dict      # exported with the tables; patient counts protected (see protect_count)
-    local_audit: dict   # exact counts and diagnostics; stays inside the hospital
+    manifest: dict
+    local_audit: dict
     out_dir: Path
     local_dir: Path
 
@@ -819,23 +878,28 @@ def run_collector(
     local_dir: Path | None = None,
     beleg_catalog_csv: Path | None = None,
     lg_structure_csv: Path | None = None,
-    write_dpo_memo: bool = False,
+    include_stay_buckets: bool = True,
+    allow_overlapping_period: bool = False,
 ) -> CollectorRun:
-    """Aggregate one § 21 case file into k-anonymised tables.
-
-    out_dir receives what may leave the hospital: the tables and manifest.json. Exact counts and
-    diagnostics go to local_audit.json in local_dir (default: a sibling folder '<out_dir>_local').
-    """
-    if k < 2:
-        raise ValueError("k must be at least 2")
+    """Aggregate one § 21 case file into k-anonymised tables strictly inside the hospital network."""
+    if int(k) < MIN_K:
+        raise ValueError(f"k must be at least {MIN_K} (got {k}); lower thresholds risk patient re-identification")
+    k = int(k)
     mapping = load_mapping(mapping_path)
     out_dir = Path(out_dir)
     local_dir = Path(local_dir) if local_dir else out_dir.with_name(out_dir.name + "_local")
-    if local_dir.resolve() == out_dir.resolve():
-        raise ValueError("local_dir must differ from out_dir: the local audit must not be exported")
+    _validate_directories(out_dir, local_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     local_dir.mkdir(parents=True, exist_ok=True)
-    con = duckdb.connect(":memory:")
+
+    spill_dir = local_dir / ".duckdb_tmp"
+    if spill_dir.exists():
+        shutil.rmtree(spill_dir, ignore_errors=True)
+    spill_dir.mkdir(parents=True, exist_ok=True)
+    if os.name != "nt":
+        os.chmod(spill_dir, 0o700)
+
+    con = duckdb.connect(":memory:", config={"temp_directory": str(spill_dir)})
     try:
         inputs = _stage_cases(
             con, mapping, Path(fall_csv),
@@ -847,13 +911,27 @@ def run_collector(
             _stage_lg_structure(con, Path(lg_structure_csv), mapping["csv"])
             if lg_structure_csv is not None else None
         )
-        _aggregate(con, k, has_catalog=catalog_csv is not None)
-        checks = _privacy_checks(con, k, has_lg_structure=lg_struct_info is not None)
+        _aggregate(con, k, has_catalog=catalog_csv is not None, include_stay_buckets=include_stay_buckets)
+        checks = _privacy_checks(
+            con, k, has_lg_structure=lg_struct_info is not None, include_stay_buckets=include_stay_buckets
+        )
+        period_check = _check_and_record_release_history(
+            local_dir,
+            inputs["sites"],
+            inputs["row_accounting"]["discharge_month_first"],
+            inputs["row_accounting"]["discharge_month_last"],
+            allow_overlap=allow_overlapping_period,
+        )
+        checks["release_period_check"] = period_check["overlap_check"]
         diagnostics = _grain_diagnostics(con, k)
         suppressed_share = _suppressed_share(con)
-        outputs = _write_outputs(con, out_dir, audit_csv, has_lg_structure=lg_struct_info is not None)
+        outputs = _write_outputs(
+            con, out_dir, audit_csv, has_lg_structure=lg_struct_info is not None,
+            include_stay_buckets=include_stay_buckets,
+        )
     finally:
         con.close()
+        shutil.rmtree(spill_dir, ignore_errors=True)
 
     generated = datetime.now(timezone.utc).isoformat(timespec="seconds")
     grouping = inputs["grouping"] or {}
@@ -888,14 +966,13 @@ def run_collector(
         "row_accounting": inputs["row_accounting"],
         "coverage": inputs["coverage"],
         "grouping": inputs["grouping"],
+        "release_period": period_check,
         "share_of_cases_in_suppressed_lg_cells": suppressed_share,
         "grain_diagnostics": diagnostics,
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8")
     (local_dir / "local_audit.json").write_text(json.dumps(local_audit, indent=2, ensure_ascii=False),
                                                 encoding="utf-8")
-    if write_dpo_memo:
-        (out_dir / "dpo_anonymization_memo.md").write_text(render_dpo_memo(manifest), encoding="utf-8")
     return CollectorRun(manifest, local_audit, out_dir, local_dir)
 
 
@@ -911,15 +988,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lg-structure", type=Path, help="optional § 21 Krankenhausstruktur_Leistungsgruppen.csv")
     parser.add_argument("--mapping", type=Path, help="column mapping JSON (default: § 21 spec of 27.11.2026)")
     parser.add_argument("--out", type=Path, default=Path("vektor_out"), help="output folder")
-    parser.add_argument("--k", type=int, default=DEFAULT_K, help=f"minimum cases per published cell (default {DEFAULT_K})")
+    parser.add_argument("--k", type=int, default=DEFAULT_K, help=f"minimum cases per published cell (min {MIN_K})")
     parser.add_argument("--audit-csv", action="store_true", help="also write each output as CSV for review")
-    parser.add_argument("--dpo-memo", action="store_true", help="write dpo_anonymization_memo.md into out folder")
+    parser.add_argument("--no-stay-buckets", action="store_true", help="omit site_stay_bucket output (DPO option)")
     parser.add_argument("--local-dir", type=Path, help="folder for local_audit.json (default: '<out>_local')")
     args = parser.parse_args(argv)
 
     run = run_collector(
         args.fall, args.out, args.grouping, args.catalog, args.mapping, args.k, args.audit_csv, args.local_dir,
-        beleg_catalog_csv=args.beleg_catalog, lg_structure_csv=args.lg_structure, write_dpo_memo=args.dpo_memo,
+        beleg_catalog_csv=args.beleg_catalog, lg_structure_csv=args.lg_structure,
+        include_stay_buckets=not args.no_stay_buckets,
     )
     acc = run.local_audit["row_accounting"]
     print(f"read {acc['rows_read']} rows, aggregated {acc['rows_aggregated']}, invalid {acc['rows_invalid']}")
@@ -927,6 +1005,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"  {entry['file']}: {entry['rows']} rows  sha256 {entry['sha256'][:16]}...")
     print(f"export folder (may leave the hospital): {run.out_dir}")
     print(f"local audit (stays inside): {run.local_dir / 'local_audit.json'}")
+    print("To render a DPO review memo from manifest.json outside edge/, run: vektor-dpo-memo --manifest <out>/manifest.json")
     return 0
 
 

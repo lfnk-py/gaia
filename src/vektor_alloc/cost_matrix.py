@@ -6,8 +6,15 @@ aG-DRG weights. Variable material costs cover InEK Kostenartengruppen 4a, 4b, 5,
 
 Resolution order per (site_id, service_group_code):
   Tier 1  Client cost accounting (fact_site_resources) when populated for the unit.
-  Tier 2  Case-mix-weighted InEK DRG norm costs using fact_site_service_drg_year.
+  Tier 2  Case-mix-weighted InEK DRG norm-cost estimate (`TIER2_INEK_NORM_ESTIMATE`) using
+          fact_site_service_drg_year. Without Tier 1, every site receives identical per-DRG norm
+          costs, so cross-site differences reflect only case mix and assumed fixed costs.
 When both exist, build_unit_economics() also computes a Cost Efficiency Index (actual / norm).
+
+Licensing notice (see DATA_LICENSES.md):
+  Commercial SaaS redistribution of derived InEK Report-Browser tables has not yet been cleared
+  with InEK GmbH. Until legal review completes, client engagements must use Bring-Your-Own-Export
+  (client supplies its own downloaded Report-Browser file via `--cost-matrix`).
 """
 
 from __future__ import annotations
@@ -145,11 +152,27 @@ def find_report_browser_cost_file(folder: Path, department: str = "HA") -> Path 
     return found[0][1]
 
 
-def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float = 1.0) -> pd.DataFrame:
+def read_cost_matrix(
+    path: Path,
+    sheet: str | int = 0,
+    inflation_factor: float | None = None,
+    cost_year: int | None = None,
+) -> pd.DataFrame:
     """Read an InEK cost matrix (relational RepBrDrg_*_Kosten.csv OR flat .xlsx/.csv) into norm columns.
 
-    inflation_factor: scales Report-Browser Euros to target-year Euros (e.g. 2024 -> 2027).
+    inflation_factor: REQUIRED positive float scaling calculation-year Euros to target-year Euros
+        (pass 1.0 explicitly for unindexed matrix-year values, or derive via kag_inflation_index()).
+    cost_year: optional calculation data year (e.g. 2024) stored in `df.attrs['cost_year']`.
     """
+    if inflation_factor is None:
+        raise ValueError(
+            "inflation_factor is required on read_cost_matrix() so historical InEK calculation costs "
+            "(e.g. 2024) are never silently mixed with 2027 revenue. Pass inflation_factor=1.0 explicitly "
+            "for raw matrix-year euros, or derive an escalation factor via kag_inflation_index()."
+        )
+    inflation_factor = float(inflation_factor)
+    if inflation_factor <= 0:
+        raise ValueError(f"inflation_factor must be positive, got {inflation_factor}")
     path = Path(path)
     if path.suffix.lower() in {".xlsx", ".xlsm"}:
         from openpyxl import load_workbook
@@ -163,7 +186,10 @@ def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float =
     else:
         first_line = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0]
         if "IO_DRG" in first_line and "IO_BereichNr" in first_line:
-            return _read_relational_report_browser_csv(path, inflation_factor=inflation_factor)
+            out = _read_relational_report_browser_csv(path, inflation_factor=inflation_factor)
+            out.attrs["inflation_factor"] = inflation_factor
+            out.attrs["cost_year"] = cost_year
+            return out
         raw_df = pd.read_csv(path, sep=None, engine="python", header=None, dtype=str, encoding="utf-8-sig")
         raw_rows = [tuple(r) for r in raw_df.itertuples(index=False, name=None)]
 
@@ -185,7 +211,10 @@ def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float =
 
     if not records:
         raise ValueError(f"No valid DRG rows found in {path.name}")
-    return pd.DataFrame(records, columns=NORM_COLUMNS).drop_duplicates("drg_code", keep="first").reset_index(drop=True)
+    out = pd.DataFrame(records, columns=NORM_COLUMNS).drop_duplicates("drg_code", keep="first").reset_index(drop=True)
+    out.attrs["inflation_factor"] = inflation_factor
+    out.attrs["cost_year"] = cost_year
+    return out
 
 
 def kag_inflation_index(older: pd.DataFrame, newer: pd.DataFrame) -> dict[str, float]:
@@ -294,7 +323,7 @@ def build_unit_economics(
         merged["act_or_minutes_per_case"] = np.nan
 
     has_actual_var = merged["act_var_per_case"].notna()
-    merged["cost_source"] = np.where(has_actual_var, "TIER1_CLIENT_ACTUAL", "TIER2_INEK_NORM")
+    merged["cost_source"] = np.where(has_actual_var, "TIER1_CLIENT_ACTUAL", "TIER2_INEK_NORM_ESTIMATE")
     merged["var_cost_per_case"] = merged["act_var_per_case"].fillna(merged["norm_var_per_case"])
     merged["other_fixed_eur"] = (
         pd.to_numeric(merged["cost_infra_eur"], errors="coerce").fillna(merged["norm_infra_eur"]).fillna(0.0)

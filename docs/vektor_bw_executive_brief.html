@@ -3,186 +3,51 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Vektor-Alloc — Executive CFO Brief (v0.2.4)</title>
+<title>Vektor-Alloc — Executive CFO Brief (v0.3.0)</title>
 <style>
   :root {
-    --bg: #f6f7f9;
-    --surface: #ffffff;
-    --ink: #0f172a;
-    --muted: #475569;
-    --subtle: #94a3b8;
-    --border: #e2e8f0;
-    --accent: #0f4c81;
-    --accent-soft: #e8f1fa;
-    --pos: #0f766e;
-    --pos-soft: #e6f6f4;
-    --neg: #b91c1c;
-    --neg-soft: #feecec;
-    --warn: #92400e;
-    --warn-bg: #fef3c7;
-    --warn-border: #f59e0b;
-    --radius: 10px;
-    --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
+    --bg: #f6f7f9; --surface: #ffffff; --ink: #0f172a; --muted: #475569; --border: #e2e8f0;
+    --accent: #0f4c81; --accent-soft: #e8f1fa; --pos: #0f766e; --pos-soft: #e6f6f4;
+    --neg: #b91c1c; --neg-soft: #feecec; --warn: #92400e; --warn-bg: #fef3c7; --warn-border: #f59e0b;
+    --radius: 10px; --shadow: 0 1px 2px rgba(15,23,42,0.05), 0 4px 12px rgba(15,23,42,0.03);
   }
   * { box-sizing: border-box; }
-  body {
-    margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-    background: var(--bg);
-    color: var(--ink);
-    line-height: 1.5;
-    -webkit-font-smoothing: antialiased;
-  }
-  .banner {
-    background: var(--warn-bg);
-    border-bottom: 2px solid var(--warn-border);
-    color: var(--warn);
-    padding: 10px 24px;
-    font-size: 13px;
-    font-weight: 600;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 10px;
-    text-align: center;
-  }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  .banner { background: var(--warn-bg); border-bottom: 2px solid var(--warn-border); color: var(--warn); padding: 10px 24px; font-size: 13px; font-weight: 600; text-align: center; }
   .banner.hidden { display: none; }
-  header {
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    position: sticky;
-    top: 0;
-    z-index: 20;
-  }
-  .header-inner {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 14px 24px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
+  header { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 20; }
+  .header-inner { max-width: 1180px; margin: 0 auto; padding: 14px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
   .brand { display: flex; align-items: baseline; gap: 10px; }
   .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; font-weight: 700; }
-  .badge {
-    font-size: 11px;
-    font-weight: 600;
-    padding: 2px 8px;
-    border-radius: 999px;
-    background: var(--accent-soft);
-    color: var(--accent);
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
+  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); text-transform: uppercase; letter-spacing: 0.04em; }
   .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  .segmented {
-    display: inline-flex;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 2px;
-  }
-  .segmented button {
-    border: 0;
-    background: transparent;
-    padding: 6px 12px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--muted);
-    border-radius: 6px;
-    cursor: pointer;
-  }
-  .segmented button.active {
-    background: var(--surface);
-    color: var(--ink);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
-  }
-  .btn {
-    border: 1px solid var(--border);
-    background: var(--surface);
-    color: var(--ink);
-    padding: 7px 12px;
-    border-radius: 8px;
-    font-size: 13px;
-    font-weight: 600;
-    cursor: pointer;
-  }
-  .btn:hover { background: #f8fafc; border-color: #cbd5e1; }
-  main {
-    max-width: 1180px;
-    margin: 0 auto;
-    padding: 24px;
-  }
-  .meta-bar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px 18px;
-    font-size: 12.5px;
-    color: var(--muted);
-    margin-bottom: 20px;
-  }
+  .segmented { display: inline-flex; background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 2px; }
+  .segmented button { border: 0; background: transparent; padding: 6px 12px; font-size: 13px; font-weight: 600; color: var(--muted); border-radius: 6px; cursor: pointer; }
+  .segmented button.active { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px rgba(15,23,42,0.08); }
+  .btn { border: 1px solid var(--border); background: var(--surface); color: var(--ink); padding: 7px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  main { max-width: 1180px; margin: 0 auto; padding: 24px; }
+  .meta-bar { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 12.5px; color: var(--muted); margin-bottom: 16px; }
   .meta-bar strong { color: var(--ink); }
-  .grid-3 {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-  .grid-2 {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-    margin-bottom: 20px;
-  }
-  @media (max-width: 860px) {
-    .grid-3, .grid-2 { grid-template-columns: 1fr; }
-  }
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 20px;
-    box-shadow: var(--shadow);
-  }
+  .notice { background: var(--accent-soft); border: 1px solid #bfdbfe; color: #1e3a5f; border-radius: 8px; padding: 10px 14px; font-size: 12.5px; margin-bottom: 18px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+  .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-bottom: 20px; }
+  @media (max-width: 860px) { .grid-3, .grid-2 { grid-template-columns: 1fr; } }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow); }
   .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
-  .kpi-value { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 4px; }
+  .kpi-value { font-size: 26px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 4px; }
   .kpi-value.pos { color: var(--pos); }
   .kpi-value.neg { color: var(--neg); }
-  .kpi-sub { font-size: 13px; color: var(--muted); }
-  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .kpi-sub { font-size: 12.5px; color: var(--muted); }
+  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; }
   .subhead { font-size: 13px; color: var(--muted); margin: -6px 0 14px; }
-  .stepper-row {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    margin-bottom: 14px;
-    flex-wrap: wrap;
-  }
+  .stepper-row { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-wrap: wrap; }
   input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--accent); }
-  .pill {
-    display: inline-block;
-    padding: 3px 9px;
-    border-radius: 999px;
-    font-size: 12px;
-    font-weight: 600;
-  }
+  .pill { display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; }
   .pill.pos { background: var(--pos-soft); color: var(--pos); }
   .pill.neg { background: var(--neg-soft); color: var(--neg); }
   .pill.neutral { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
   .move-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
-  .move-list li {
-    padding: 9px 12px;
-    border-radius: 8px;
-    background: var(--bg);
-    border: 1px solid var(--border);
-    font-size: 13.5px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-  }
+  .move-list li { padding: 9px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); font-size: 13px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .bar-row { margin-bottom: 10px; }
   .bar-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
   .bar-track { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
@@ -198,74 +63,53 @@
   .audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
   .audit-tile { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
   .audit-tile .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; }
-  .audit-tile .v { font-size: 15px; font-weight: 700; margin-top: 2px; color: var(--pos); }
-  footer {
-    max-width: 1180px;
-    margin: 12px auto 32px;
-    padding: 0 24px;
-    font-size: 12px;
-    color: var(--muted);
-    display: flex;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
+  .audit-tile .v { font-size: 14px; font-weight: 700; margin-top: 2px; color: var(--pos); }
+  footer { max-width: 1180px; margin: 12px auto 32px; padding: 0 24px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 </style>
 </head>
 <body>
-
-<div id="synthBanner" class="banner">
-  <span>SYNTHETIC MODEL DEMONSTRATION — Fictional hospital names, case volumes, and financials for methodology review only. Load a real client JSON via "Load JSON".</span>
-</div>
-
+<div id="synthBanner" class="banner"></div>
 <header>
   <div class="header-inner">
     <div class="brand">
       <h1>Vektor-Alloc</h1>
-      <span id="landBadge" class="badge">DE-BW</span>
-      <span class="badge" style="background:#f1f5f9;color:#334155;">v0.2.4</span>
+      <span id="landBadge" class="badge">DE</span>
+      <span class="badge" style="background:#f1f5f9;color:#334155;">v0.3.0</span>
     </div>
     <div class="controls">
       <div class="segmented" role="tablist">
         <button id="btnCfo" class="active" onclick="setMode('cfo')">Executive Brief</button>
         <button id="btnTech" onclick="setMode('tech')">Technical &amp; DPO Audit</button>
       </div>
-      <label class="btn" style="cursor:pointer;">
-        Load JSON
-        <input id="jsonInput" type="file" accept=".json" style="display:none;" onchange="loadFile(event)" />
-      </label>
+      <label class="btn" style="cursor:pointer;">Load JSON<input id="jsonInput" type="file" accept=".json" style="display:none;" onchange="loadFile(event)" /></label>
     </div>
   </div>
 </header>
-
 <main>
   <div class="meta-bar" id="metaBar"></div>
-
-  <!-- Headline 3 KPIs -->
+  <div class="notice" id="approvalNotice"></div>
   <section class="grid-3">
     <div class="card">
-      <div class="kpi-label">1. Portfolio Restructuring Upside</div>
+      <div class="kpi-label">1. Portfolio Restructuring Proposal</div>
       <div id="kpiUpside" class="kpi-value pos">–</div>
       <div id="kpiUpsideSub" class="kpi-sub">–</div>
     </div>
     <div class="card">
-      <div class="kpi-label">2. 90-Day Procurement Payback</div>
+      <div class="kpi-label">2. Max Gap to Internal P10 (Upper Bound)</div>
       <div id="kpiProc" class="kpi-value pos">–</div>
       <div id="kpiProcSub" class="kpi-sub">–</div>
     </div>
     <div class="card">
-      <div class="kpi-label">3. Unhedged Reform Exposure</div>
+      <div class="kpi-label">3. Unhedged Reform &amp; Sensitivity Exposure</div>
       <div id="kpiRisk" class="kpi-value neg">–</div>
       <div id="kpiRiskSub" class="kpi-sub">–</div>
     </div>
   </section>
-
-  <!-- CFO VIEW -->
   <div id="cfoView">
     <section class="grid-2">
       <div class="card">
-        <h2>Step-by-Step Restructuring Frontier</h2>
-        <p class="subhead">Slide to compare incremental service consolidations (worst-case EBITDA across rival scenarios).</p>
+        <h2>Step-by-Step Restructuring Proposals</h2>
+        <p class="subhead">Incremental service consolidations (subject to Land LG approval under KHAG).</p>
         <div class="stepper-row">
           <label for="stepSlider" style="font-size:13px;font-weight:600;">Max Closures:</label>
           <input id="stepSlider" type="range" min="0" max="1" value="0" oninput="renderStep(Number(this.value))" />
@@ -277,7 +121,6 @@
         </div>
         <ul id="stepList" class="move-list"></ul>
       </div>
-
       <div class="card">
         <h2>Regional Site Network &amp; Road Retention</h2>
         <p class="subhead">Plotted from WGS84 grid coordinates; road links show modelled patient retention shares.</p>
@@ -285,383 +128,156 @@
         <div id="siteCards" style="margin-top:12px;"></div>
       </div>
     </section>
-
     <section class="grid-2">
       <div class="card">
-        <h2>Top Internal Supply-Price Alignments (Engine P)</h2>
-        <p class="subhead">Annual savings by aligning site prices to the group's own P10 benchmark (KAG 4–6).</p>
+        <h2>Top Internal P10 Price Gaps (Single-Group Only)</h2>
+        <p class="subhead">Upper-bound gap to internal P10 price (actual capture depends on contracts &amp; equivalence).</p>
         <div id="procBars"></div>
       </div>
-
       <div class="card">
-        <h2>Zero-PHI Privacy Architecture</h2>
-        <p class="subhead">Verified fail-closed controls executed strictly inside the hospital network before any export.</p>
+        <h2>On-Premise Privacy Architecture (k &ge; 5)</h2>
+        <p class="subhead">Fail-closed controls inside hospital network; written DPO legal sign-off required before live pilot.</p>
         <div id="cfoPrivacy" class="audit-grid"></div>
       </div>
     </section>
   </div>
-
-  <!-- TECHNICAL & DPO AUDIT VIEW -->
   <div id="techView" class="hidden">
     <section class="card" style="margin-bottom:20px;">
-      <h2>Rival Scenario Stress Matrix (Status Quo vs. Optimal Plan)</h2>
+      <h2>Rival Scenario Stress Matrix (Status Quo vs. Restructuring Proposal)</h2>
       <div style="overflow-x:auto;">
         <table>
-          <thead>
-            <tr>
-              <th>Scenario</th>
-              <th class="num">Revenue SQ</th>
-              <th class="num">EBITDA SQ</th>
-              <th class="num">Margin SQ</th>
-              <th class="num">EBITDA Plan</th>
-              <th class="num">Margin Plan</th>
-              <th class="num">Delta</th>
-            </tr>
-          </thead>
+          <thead><tr><th>Scenario</th><th class="num">Revenue SQ</th><th class="num">EBITDA SQ</th><th class="num">EBITDA Plan</th><th class="num">Released OH</th><th class="num">Closure Cost</th><th class="num">Net Delta</th></tr></thead>
           <tbody id="scenarioTable"></tbody>
         </table>
       </div>
     </section>
-
     <section class="grid-2">
       <div class="card">
-        <h2>§ 6b Convergence Path (2027–2030)</h2>
-        <table>
-          <thead><tr><th>Year</th><th class="num">Convergence Factor</th><th class="num">Vorhalte Budget</th></tr></thead>
-          <tbody id="convTable"></tbody>
-        </table>
+        <h2>&sect; 6b Convergence Path (2027–2030)</h2>
+        <table><thead><tr><th>Year</th><th class="num">Factor</th><th class="num">Vorhalte Budget</th></tr></thead><tbody id="convTable"></tbody></table>
       </div>
       <div class="card">
-        <h2>Short-Stay &amp; Kurzzeitfallpauschalen Exposure</h2>
+        <h2>Short-Stay Sensitivity (&sect; 17b Abs. 2a KHG — Hypothetical)</h2>
         <div style="overflow-x:auto;">
-          <table>
-            <thead>
-              <tr><th>Site</th><th>LG</th><th class="num">0-Night</th><th class="num">1–2 Night</th><th class="num">2027 EBM</th><th class="num">2028 Kurzzeit</th></tr>
-            </thead>
-            <tbody id="shortStayTable"></tbody>
-          </table>
+          <table><thead><tr><th>Site</th><th>LG</th><th class="num">0-Night</th><th class="num">1–2 Night</th><th class="num">2027 EBM</th><th class="num">2028 Kurzzeit</th></tr></thead><tbody id="shortStayTable"></tbody></table>
         </div>
       </div>
     </section>
-
     <section class="card" style="margin-bottom:20px;">
       <h2>Unit-Level Portfolio Ledger (Site &times; Leistungsgruppe)</h2>
       <div style="overflow-x:auto;">
-        <table>
-          <thead>
-            <tr>
-              <th>Model Site</th>
-              <th>Leistungsgruppe</th>
-              <th>Status</th>
-              <th class="num">Cases Now</th>
-              <th class="num">Cases After</th>
-              <th class="num">Contrib. Now</th>
-              <th class="num">Contrib. After</th>
-            </tr>
-          </thead>
-          <tbody id="unitsTable"></tbody>
-        </table>
+        <table><thead><tr><th>Model Site</th><th>Leistungsgruppe</th><th>Status</th><th class="num">Cases Now</th><th class="num">Cases After</th><th class="num">Contrib. Now</th><th class="num">Contrib. After</th></tr></thead><tbody id="unitsTable"></tbody></table>
       </div>
     </section>
-
-    <section class="card">
-      <h2>Edge Collector v0.2 Zero-PHI Verification Checks</h2>
-      <div id="techPrivacy" class="audit-grid"></div>
-    </section>
+    <section class="card"><h2>Edge Collector v0.3 Privacy Verification Checks</h2><div id="techPrivacy" class="audit-grid"></div></section>
   </div>
 </main>
-
 <footer>
-  <span id="footerSource">Vektor-Alloc v0.2.4 — Offline Federal Brief (supports DE-BW &amp; DE-BY JSON)</span>
-  <span>Sources &amp; Licensing: see DATA_LICENSES.md &amp; docs/PRIVACY_LEGAL_REVIEW_BRIEF.md</span>
+  <span>Vektor-Alloc v0.3.0 — Generated directly from dashboard JSON (zero drift)</span>
+  <span>Governance: DATA_LICENSES.md &amp; docs/PRIVACY_LEGAL_REVIEW_BRIEF.md</span>
 </footer>
-
+<script id="vektor-payload" type="application/json">{"schema": "vektor-dashboard-v0.3", "is_synthetic_demo": true, "disclaimer": "SYNTHETIC MODEL DEMONSTRATION: All hospital names, case counts, financials, and consolidation scenarios below are fictional model outputs generated for methodology review only. They do not describe any real hospital operator or facility.", "land_approval_note": "All consolidation moves are restructuring proposals requiring Land Leistungsgruppen assignment approval (Feststellungsbescheid under KHAG).", "cluster_name": "Modellverbund Schwarzwald-Bodensee (Synthetisches BW-Modell)", "land": "DE-BW", "land_name": "Baden-Württemberg", "lbfw_eur": 4575.05, "lbfw_label": "2026 BW LBFW ohne Ausgleiche (vdek 28.05.2026)", "catalog_source": "InEK aG-DRG 2027, real weights (1228 HA + 631 BA DRGs)", "calibration_source": "InEK DatenBrowser DE-BW 2025 (Daten_261212143840.xlsx, 1,823,375 cases)", "cost_source": "Tier-2 InEK norm-cost estimate (RepBrDrg_HA_26_Kosten.csv, cost year 2024, x1.06 indexed, ex-Pflege; no Tier-1 actuals)", "market_source": "SYNTHETIC_BW_PROXY (ready for InEK publication via --inek-pub)", "model_assumptions": {"transition_cost_per_closed_unit_eur": 250000.0, "emergency_tier_policy": "lock_core", "procurement_capture_range": [0.4, 0.6], "engine_f_validation_status": "Unvalidated model output until checked against post-28.02.2027 InEK publication"}, "headline": {"worst_case_ebitda_sq_eur": 1941667.71, "worst_case_ebitda_plan_eur": 6612790.18, "portfolio_upside_eur": 4671122.47, "released_overhead_eur": 6654392.78, "site_closure_cost_eur": 1663598.19, "net_released_overhead_eur": 4990794.59, "emergency_deduction_eur": 0.0, "procurement_max_gap_p10_eur": 1274708.85, "procurement_realistic_low_eur": 509883.54, "procurement_realistic_high_eur": 764825.31, "procurement_spend_eur": 17717900.01, "procurement_pct": 0.0719, "mc_p05_eur": -658675.1, "mc_median_eur": -123645.89, "mc_p95_eur": 357648.61, "short_stay_2027_eur": 472959.75, "short_stay_2028_eur": 845222.87, "short_stay_total_eur": 1318182.62, "vorhalte_br_at_risk_2028": 239.66}, "sites": [{"site_id": "990801101", "name": "Modellklinik Bodensee (Standort A)", "city": "Bodensee-Nord (Modell A)", "plz": "88662", "lat": 47.7689, "lon": 9.1605, "icu_tier": "Komplex", "emergency_tier": "Erweitert", "lgs": 9, "vorhaltevolumen_br": 2669.34, "vorhalte_budget_eur": 12212382.16, "site_open_after": true, "bed_util_after": 0.986, "or_util_after": 1.0}, {"site_id": "990801102", "name": "Modellklinik Markgräflerland (Standort B)", "city": "Markgräflerland (Modell B)", "plz": "79379", "lat": 47.8075, "lon": 7.6308, "icu_tier": "Komplex", "emergency_tier": "Basis", "lgs": 9, "vorhaltevolumen_br": 2545.74, "vorhalte_budget_eur": 11646885.97, "site_open_after": true, "bed_util_after": 1.0, "or_util_after": 0.9249}, {"site_id": "990801103", "name": "Modellklinik Hochschwarzwald (Standort C)", "city": "Hochschwarzwald (Modell C)", "plz": "79822", "lat": 47.9083, "lon": 8.2151, "icu_tier": "Basis", "emergency_tier": "Basis", "lgs": 7, "vorhaltevolumen_br": 1379.22, "vorhalte_budget_eur": 6310013.12, "site_open_after": false, "bed_util_after": 0.0, "or_util_after": 0.0}, {"site_id": "990801104", "name": "Modellklinik Oberrhein (Standort D)", "city": "Oberrhein-Süd (Modell D)", "plz": "79206", "lat": 48.0289, "lon": 7.5811, "icu_tier": "Basis", "emergency_tier": "Basis", "lgs": 6, "vorhaltevolumen_br": 1273.8, "vorhalte_budget_eur": 5827676.88, "site_open_after": true, "bed_util_after": 0.9662, "or_util_after": 0.886}], "retention": [{"from_site": "990801101", "to_site": "990801103", "road_km": 92.5, "retention": 0.5239}, {"from_site": "990801102", "to_site": "990801103", "road_km": 57.6, "retention": 0.6807}, {"from_site": "990801102", "to_site": "990801104", "road_km": 31.9, "retention": 0.7966}, {"from_site": "990801103", "to_site": "990801104", "road_km": 62.8, "retention": 0.6574}], "convergence": [{"year": 2027, "factor": 1.0, "budget_eur": 34260625.641475}, {"year": 2028, "factor": 0.66, "budget_eur": 34850978.69086573}, {"year": 2029, "factor": 0.33, "budget_eur": 35423968.41527439}, {"year": 2030, "factor": 0.0, "budget_eur": 35996958.139683045}], "scenarios": [{"scenario": "Markt wie heute", "revenue_sq_eur": 106884843.9, "ebitda_sq_eur": 6113819.05, "margin_sq": 0.0572, "ebitda_plan_eur": 10309338.49, "margin_plan": 0.108, "released_overhead_eur": 6654392.78, "site_closure_cost_eur": 1663598.19, "delta_eur": 4195519.44}, {"scenario": "Wettbewerber-Fallzahlen +20%", "revenue_sq_eur": 102712692.56, "ebitda_sq_eur": 1941667.71, "margin_sq": 0.0189, "ebitda_plan_eur": 6612790.18, "margin_plan": 0.0721, "released_overhead_eur": 6654392.78, "site_closure_cost_eur": 1663598.19, "delta_eur": 4671122.47}, {"scenario": "Neuer Wettbewerber je LG", "revenue_sq_eur": 103428331.92, "ebitda_sq_eur": 2657307.07, "margin_sq": 0.0257, "ebitda_plan_eur": 7286146.63, "margin_plan": 0.0788, "released_overhead_eur": 6654392.78, "site_closure_cost_eur": 1663598.19, "delta_eur": 4628839.56}], "frontier": [{"max_closures": 0, "closures": 0, "worst_case_ebitda_eur": 1941667.71, "gain_eur": 0.0, "units_closed": [], "newly_closed_human": [], "all_closed_human": []}, {"max_closures": 1, "closures": 1, "worst_case_ebitda_eur": 2369543.53, "gain_eur": 427875.81, "units_closed": ["990801104/LG023"], "newly_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"]}, {"max_closures": 2, "closures": 2, "worst_case_ebitda_eur": 2793178.05, "gain_eur": 851510.34, "units_closed": ["990801104/LG023", "990801104/LG024"], "newly_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Knie"], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie"]}, {"max_closures": 3, "closures": 3, "worst_case_ebitda_eur": 3101014.74, "gain_eur": 1159347.02, "units_closed": ["990801104/LG023", "990801104/LG024", "990801103/LG042"], "newly_closed_human": ["Hochschwarzwald (Modell C) — Geburten"], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Geburten"]}, {"max_closures": 4, "closures": 4, "worst_case_ebitda_eur": 3367235.26, "gain_eur": 1425567.55, "units_closed": ["990801104/LG023", "990801104/LG024", "990801103/LG039", "990801103/LG042"], "newly_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde"], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten"]}, {"max_closures": 5, "closures": 5, "worst_case_ebitda_eur": 3560610.36, "gain_eur": 1618942.64, "units_closed": ["990801104/LG023", "990801103/LG024", "990801104/LG024", "990801103/LG039", "990801103/LG042"], "newly_closed_human": ["Hochschwarzwald (Modell C) — Endoprothetik Knie"], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten"]}, {"max_closures": 6, "closures": 5, "worst_case_ebitda_eur": 3560610.36, "gain_eur": 1618942.64, "units_closed": ["990801104/LG023", "990801103/LG024", "990801104/LG024", "990801103/LG039", "990801103/LG042"], "newly_closed_human": [], "all_closed_human": ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten"]}, {"max_closures": 7, "closures": 7, "worst_case_ebitda_eur": 5050853.86, "gain_eur": 3109186.15, "units_closed": ["990801103/LG001", "990801103/LG014", "990801103/LG023", "990801103/LG024", "990801103/LG039", "990801103/LG042", "990801103/LG064"], "newly_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Intensivmedizin"], "all_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten", "Hochschwarzwald (Modell C) — Intensivmedizin"]}, {"max_closures": 8, "closures": 8, "worst_case_ebitda_eur": 5751525.05, "gain_eur": 3809857.34, "units_closed": ["990801103/LG001", "990801103/LG014", "990801103/LG023", "990801103/LG024", "990801103/LG039", "990801103/LG042", "990801104/LG056", "990801103/LG064"], "newly_closed_human": ["Oberrhein-Süd (Modell D) — Geriatrie"], "all_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten", "Oberrhein-Süd (Modell D) — Geriatrie", "Hochschwarzwald (Modell C) — Intensivmedizin"]}, {"max_closures": 9, "closures": 9, "worst_case_ebitda_eur": 6182559.8, "gain_eur": 4240892.09, "units_closed": ["990801103/LG001", "990801103/LG014", "990801103/LG023", "990801103/LG024", "990801102/LG038", "990801103/LG039", "990801103/LG042", "990801104/LG056", "990801103/LG064"], "newly_closed_human": ["Markgräflerland (Modell B) — Urologie"], "all_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Markgräflerland (Modell B) — Urologie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten", "Oberrhein-Süd (Modell D) — Geriatrie", "Hochschwarzwald (Modell C) — Intensivmedizin"]}, {"max_closures": 10, "closures": 10, "worst_case_ebitda_eur": 6441333.48, "gain_eur": 4499665.77, "units_closed": ["990801103/LG001", "990801103/LG014", "990801102/LG023", "990801103/LG023", "990801103/LG024", "990801104/LG024", "990801103/LG039", "990801103/LG042", "990801104/LG056", "990801103/LG064"], "newly_closed_human": ["Markgräflerland (Modell B) — Endoprothetik Hüfte"], "all_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Markgräflerland (Modell B) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten", "Oberrhein-Süd (Modell D) — Geriatrie", "Hochschwarzwald (Modell C) — Intensivmedizin"]}, {"max_closures": 11, "closures": 11, "worst_case_ebitda_eur": 6612790.18, "gain_eur": 4671122.47, "units_closed": ["990801103/LG001", "990801103/LG014", "990801102/LG023", "990801103/LG023", "990801103/LG024", "990801104/LG024", "990801102/LG038", "990801103/LG039", "990801103/LG042", "990801104/LG056", "990801103/LG064"], "newly_closed_human": [], "all_closed_human": ["Hochschwarzwald (Modell C) — Allgemeine Innere Medizin", "Hochschwarzwald (Modell C) — Allgemeine Chirurgie", "Markgräflerland (Modell B) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Hüfte", "Hochschwarzwald (Modell C) — Endoprothetik Knie", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Markgräflerland (Modell B) — Urologie", "Hochschwarzwald (Modell C) — Allgemeine Frauenheilkunde", "Hochschwarzwald (Modell C) — Geburten", "Oberrhein-Süd (Modell D) — Geriatrie", "Hochschwarzwald (Modell C) — Intensivmedizin"]}], "units": [{"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG001", "lg_name": "Allgemeine Innere Medizin", "keep": true, "cases_now": 3384.0, "cases_after": 3779.9, "contribution_now_eur": 4525206.06, "contribution_after_eur": 5224985.79, "action": "keep, receives 396 cases"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG001", "lg_name": "Allgemeine Innere Medizin", "keep": true, "cases_now": 2934.0, "cases_after": 2934.0, "contribution_now_eur": 3974161.74, "contribution_after_eur": 3974161.74, "action": "keep"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG001", "lg_name": "Allgemeine Innere Medizin", "keep": false, "cases_now": 2384.0, "cases_after": 0.0, "contribution_now_eur": 3219528.34, "contribution_after_eur": 0.0, "action": "close: 756 to 990801101, 1,628 to 990801104"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG001", "lg_name": "Allgemeine Innere Medizin", "keep": true, "cases_now": 2141.0, "cases_after": 3211.5, "contribution_now_eur": 2864258.56, "contribution_after_eur": 4756596.94, "action": "keep, receives 1,070 cases"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG011", "lg_name": "Interventionelle Kardiologie", "keep": true, "cases_now": 777.0, "cases_after": 777.0, "contribution_now_eur": 937012.2, "contribution_after_eur": 937012.2, "action": "keep"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG014", "lg_name": "Allgemeine Chirurgie", "keep": true, "cases_now": 1326.0, "cases_after": 1450.2, "contribution_now_eur": 3018776.41, "contribution_after_eur": 3356233.24, "action": "keep, receives 124 cases"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG014", "lg_name": "Allgemeine Chirurgie", "keep": true, "cases_now": 1188.0, "cases_after": 1227.1, "contribution_now_eur": 2639114.47, "contribution_after_eur": 2752159.76, "action": "keep, receives 39 cases"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG014", "lg_name": "Allgemeine Chirurgie", "keep": false, "cases_now": 845.0, "cases_after": 0.0, "contribution_now_eur": 1662801.14, "contribution_after_eur": 0.0, "action": "close: 237 to 990801101, 57 to 990801102, 551 to 990801104"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG014", "lg_name": "Allgemeine Chirurgie", "keep": true, "cases_now": 724.0, "cases_after": 1086.0, "contribution_now_eur": 1333474.7, "contribution_after_eur": 2525574.9, "action": "keep, receives 362 cases"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG023", "lg_name": "Endoprothetik Hüfte", "keep": true, "cases_now": 373.0, "cases_after": 495.1, "contribution_now_eur": 781362.54, "contribution_after_eur": 1362148.63, "action": "keep, receives 122 cases"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG023", "lg_name": "Endoprothetik Hüfte", "keep": false, "cases_now": 412.0, "cases_after": 0.0, "contribution_now_eur": 843944.46, "contribution_after_eur": 0.0, "action": "close: 88 to 990801104, 324 out of group"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG023", "lg_name": "Endoprothetik Hüfte", "keep": false, "cases_now": 233.0, "cases_after": 0.0, "contribution_now_eur": 227586.76, "contribution_after_eur": 0.0, "action": "close: 233 to 990801101"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG023", "lg_name": "Endoprothetik Hüfte", "keep": true, "cases_now": 140.0, "cases_after": 210.0, "contribution_now_eur": -115243.32, "contribution_after_eur": 202485.98, "action": "keep, receives 70 cases"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG024", "lg_name": "Endoprothetik Knie", "keep": true, "cases_now": 317.0, "cases_after": 325.7, "contribution_now_eur": 461995.29, "contribution_after_eur": 501009.63, "action": "keep, receives 9 cases"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG024", "lg_name": "Endoprothetik Knie", "keep": true, "cases_now": 423.0, "cases_after": 634.5, "contribution_now_eur": 850934.36, "contribution_after_eur": 1819636.27, "action": "keep, receives 212 cases"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG024", "lg_name": "Endoprothetik Knie", "keep": false, "cases_now": 194.0, "cases_after": 0.0, "contribution_now_eur": 29294.19, "contribution_after_eur": 0.0, "action": "close: 17 to 990801101, 177 to 990801102"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG024", "lg_name": "Endoprothetik Knie", "keep": false, "cases_now": 114.0, "cases_after": 0.0, "contribution_now_eur": -235439.15, "contribution_after_eur": 0.0, "action": "close: 114 to 990801102"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG038", "lg_name": "Urologie", "keep": true, "cases_now": 391.0, "cases_after": 391.0, "contribution_now_eur": -10228.02, "contribution_after_eur": -10228.02, "action": "keep"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG038", "lg_name": "Urologie", "keep": false, "cases_now": 369.0, "cases_after": 0.0, "contribution_now_eur": -44840.8, "contribution_after_eur": 0.0, "action": "close: 369 out of group"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG039", "lg_name": "Allgemeine Frauenheilkunde", "keep": true, "cases_now": 457.0, "cases_after": 457.0, "contribution_now_eur": 410934.82, "contribution_after_eur": 410934.82, "action": "keep"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG039", "lg_name": "Allgemeine Frauenheilkunde", "keep": true, "cases_now": 408.0, "cases_after": 598.6, "contribution_now_eur": 235655.8, "contribution_after_eur": 767972.86, "action": "keep, receives 191 cases"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG039", "lg_name": "Allgemeine Frauenheilkunde", "keep": false, "cases_now": 280.0, "cases_after": 0.0, "contribution_now_eur": -41158.02, "contribution_after_eur": 0.0, "action": "close: 280 to 990801102"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG042", "lg_name": "Geburten", "keep": true, "cases_now": 614.0, "cases_after": 652.1, "contribution_now_eur": 523364.18, "contribution_after_eur": 612991.43, "action": "keep, receives 38 cases"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG042", "lg_name": "Geburten", "keep": true, "cases_now": 507.0, "cases_after": 700.4, "contribution_now_eur": 303708.36, "contribution_after_eur": 758210.82, "action": "keep, receives 193 cases"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG042", "lg_name": "Geburten", "keep": false, "cases_now": 357.0, "cases_after": 0.0, "contribution_now_eur": 12949.58, "contribution_after_eur": 0.0, "action": "close: 73 to 990801101, 284 to 990801102"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG056", "lg_name": "Geriatrie", "keep": true, "cases_now": 519.0, "cases_after": 778.5, "contribution_now_eur": 2869043.42, "contribution_after_eur": 4961343.67, "action": "keep, receives 260 cases"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG056", "lg_name": "Geriatrie", "keep": false, "cases_now": 340.0, "cases_after": 0.0, "contribution_now_eur": 1587526.21, "contribution_after_eur": 0.0, "action": "close: 326 to 990801102, 14 out of group"}, {"site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "service_group_code": "LG064", "lg_name": "Intensivmedizin", "keep": true, "cases_now": 237.0, "cases_after": 237.0, "contribution_now_eur": 5752038.7, "contribution_after_eur": 5752038.7, "action": "keep"}, {"site_id": "990801102", "city": "Markgräflerland (Modell B)", "service_group_code": "LG064", "lg_name": "Intensivmedizin", "keep": true, "cases_now": 149.0, "cases_after": 179.7, "contribution_now_eur": 3047479.69, "contribution_after_eur": 3970621.26, "action": "keep, receives 31 cases"}, {"site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "service_group_code": "LG064", "lg_name": "Intensivmedizin", "keep": false, "cases_now": 109.0, "cases_after": 0.0, "contribution_now_eur": 2278535.91, "contribution_after_eur": 0.0, "action": "close: 45 to 990801102, 64 to 990801104"}, {"site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "service_group_code": "LG064", "lg_name": "Intensivmedizin", "keep": true, "cases_now": 84.0, "cases_after": 126.0, "contribution_now_eur": 1593081.98, "contribution_after_eur": 2855694.78, "action": "keep, receives 42 cases"}], "short_stay_top": [{"site_id": "990801101", "service_group_code": "LG001", "cases_0_nights": 215.0, "cases_1_2_nights": 920.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 108526.48, "vorhalte_br_at_risk_2028": 27.2932}, {"site_id": "990801101", "service_group_code": "LG014", "cases_0_nights": 113.0, "cases_1_2_nights": 375.0, "shock_2027_sameday_eur": 134600.49, "shock_2028_kurzzeit_eur": 99073.97, "vorhalte_br_at_risk_2028": 30.3353}, {"site_id": "990801102", "service_group_code": "LG014", "cases_0_nights": 92.0, "cases_1_2_nights": 364.0, "shock_2027_sameday_eur": 110160.8, "shock_2028_kurzzeit_eur": 96218.45, "vorhalte_br_at_risk_2028": 29.5667}, {"site_id": "990801102", "service_group_code": "LG001", "cases_0_nights": 204.0, "cases_1_2_nights": 806.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 94687.41, "vorhalte_br_at_risk_2028": 23.7919}, {"site_id": "990801103", "service_group_code": "LG001", "cases_0_nights": 151.0, "cases_1_2_nights": 654.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 75427.93, "vorhalte_br_at_risk_2028": 18.9924}, {"site_id": "990801103", "service_group_code": "LG014", "cases_0_nights": 71.0, "cases_1_2_nights": 273.0, "shock_2027_sameday_eur": 85148.77, "shock_2028_kurzzeit_eur": 73076.47, "vorhalte_br_at_risk_2028": 22.4728}, {"site_id": "990801104", "service_group_code": "LG001", "cases_0_nights": 161.0, "cases_1_2_nights": 580.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 67850.97, "vorhalte_br_at_risk_2028": 17.0957}, {"site_id": "990801104", "service_group_code": "LG014", "cases_0_nights": 53.0, "cases_1_2_nights": 214.0, "shock_2027_sameday_eur": 60731.73, "shock_2028_kurzzeit_eur": 55043.0, "vorhalte_br_at_risk_2028": 16.8958}, {"site_id": "990801101", "service_group_code": "LG039", "cases_0_nights": 37.0, "cases_1_2_nights": 194.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 47464.31, "vorhalte_br_at_risk_2028": 14.7862}, {"site_id": "990801102", "service_group_code": "LG039", "cases_0_nights": 39.0, "cases_1_2_nights": 180.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 44218.66, "vorhalte_br_at_risk_2028": 13.7288}, {"site_id": "990801103", "service_group_code": "LG039", "cases_0_nights": 20.0, "cases_1_2_nights": 138.0, "shock_2027_sameday_eur": 0.0, "shock_2028_kurzzeit_eur": 35682.64, "vorhalte_br_at_risk_2028": 11.11}, {"site_id": "990801101", "service_group_code": "LG038", "cases_0_nights": 42.0, "cases_1_2_nights": 158.0, "shock_2027_sameday_eur": 32044.79, "shock_2028_kurzzeit_eur": 25077.56, "vorhalte_br_at_risk_2028": 7.1228}], "procurement_top": [{"product": "GTIN:2000000000268", "site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "cost_group": "5", "avg_price": 6569.24, "p10_price": 4849.1, "leakage_eur": 345748.57}, {"product": "GTIN:2000000000268", "site_id": "990801102", "city": "Markgräflerland (Modell B)", "cost_group": "5", "avg_price": 6168.89, "p10_price": 4849.1, "leakage_eur": 73907.87}, {"product": "GTIN:2000000000329", "site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "cost_group": "5", "avg_price": 3117.36, "p10_price": 2499.37, "leakage_eur": 64888.95}, {"product": "GTIN:2000000000923", "site_id": "990801103", "city": "Hochschwarzwald (Modell C)", "cost_group": "5", "avg_price": 2692.29, "p10_price": 2229.21, "leakage_eur": 61127.24}, {"product": "GTIN:2000000000268", "site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "cost_group": "5", "avg_price": 5550.44, "p10_price": 4849.1, "leakage_eur": 55405.31}, {"product": "GTIN:2000000000084", "site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "cost_group": "5", "avg_price": 14836.24, "p10_price": 14581.75, "leakage_eur": 53444.11}, {"product": "GTIN:2000000000503", "site_id": "990801104", "city": "Oberrhein-Süd (Modell D)", "cost_group": "5", "avg_price": 1515.62, "p10_price": 1281.83, "leakage_eur": 43249.89}, {"product": "GTIN:2000000000862", "site_id": "990801102", "city": "Markgräflerland (Modell B)", "cost_group": "5", "avg_price": 1167.39, "p10_price": 900.05, "leakage_eur": 34754.34}, {"product": "GTIN:2000000000619", "site_id": "990801101", "city": "Bodensee-Nord (Modell A)", "cost_group": "4b", "avg_price": 2296.82, "p10_price": 1847.15, "leakage_eur": 31477.19}, {"product": "GTIN:2000000000626", "site_id": "990801102", "city": "Markgräflerland (Modell B)", "cost_group": "5", "avg_price": 1331.18, "p10_price": 1105.99, "leakage_eur": 29500.26}], "privacy": {"k_threshold": 5, "k_floor_enforced": 5, "distinct_sites": 4, "max_sites_allowed": 200, "smallest_published_cell": {"site_lg_year": 6, "site_lg_drg_year": 5, "site_quarter": 5, "site_stay_bucket": 5}, "secondary_suppression": "passed", "stay_bucket_parent_lock": "passed", "drg_detail_reconciles_to_lg_totals": "passed", "case_keys_in_output": 0, "export_period_policy": "fixed_non_overlapping", "release_period_check": "passed"}, "warnings": []}</script>
 <script>
-// Pre-loaded strictly fictional synthetic model run (DE-BW Schwarzwald-Bodensee topology,
-// calibrated to InEK Report-Browser 2024->2026 ex-Pflege norm costs and DE-BW 2025 case mix).
-let DATA = {
-  schema: "vektor-bw-dashboard-v0.2",
-  is_synthetic_demo: true,
-  disclaimer: "SYNTHETIC MODEL DEMONSTRATION: All hospital names, case counts, financials, and consolidation scenarios below are fictional model outputs generated for methodology review only. They do not describe any real hospital operator or facility.",
-  cluster_name: "Modellverbund Schwarzwald-Bodensee (Synthetisches BW-Modell)",
-  land: "DE-BW",
-  land_name: "Baden-Württemberg",
-  lbfw_eur: 4575.05,
-  lbfw_label: "2026 BW LBFW ohne Ausgleiche (vdek 28.05.2026)",
-  catalog_source: "InEK aG-DRG 2027 (1,228 HA + 631 BA DRGs)",
-  calibration_source: "InEK DatenBrowser DE-BW 2025 (1,823,375 BW cases)",
-  cost_source: "InEK Report-Browser 2024->2026 ex-Pflege (x1.06 indexed)",
-  market_source: "SYNTHETIC_BW_PROXY (load real InEK publication via --inek-pub)",
-  headline: {
-    worst_case_ebitda_sq_eur: 1906855,
-    worst_case_ebitda_plan_eur: 6580924,
-    portfolio_upside_eur: 4674068,
-    procurement_recoverable_eur: 1274709,
-    procurement_spend_eur: 17704292,
-    procurement_pct: 0.072,
-    mc_p05_eur: -657409,
-    mc_median_eur: -119831,
-    mc_p95_eur: 347560,
-    short_stay_2027_eur: 478120,
-    short_stay_2028_eur: 840063,
-    short_stay_total_eur: 1318183,
-    vorhalte_br_at_risk_2028: 234.5
-  },
-  sites: [
-    { site_id: "990801101", name: "Modellklinik Bodensee (Standort A)", city: "Bodensee-Nord (Modell A)", plz: "88662", lat: 47.7689, lon: 9.1605, icu_tier: "Komplex", emergency_tier: "Erweitert", lgs: 9, vorhaltevolumen_br: 2601.6, vorhalte_budget_eur: 11902263, site_open_after: true, bed_util_after: 0.94, or_util_after: 0.98 },
-    { site_id: "990801102", name: "Modellklinik Markgräflerland (Standort B)", city: "Markgräflerland (Modell B)", plz: "79379", lat: 47.8075, lon: 7.6308, icu_tier: "Komplex", emergency_tier: "Basis", lgs: 9, vorhaltevolumen_br: 2437.8, vorhalte_budget_eur: 11153136, site_open_after: true, bed_util_after: 0.98, or_util_after: 0.85 },
-    { site_id: "990801103", name: "Modellklinik Hochschwarzwald (Standort C)", city: "Hochschwarzwald (Modell C)", plz: "79822", lat: 47.9083, lon: 8.2151, icu_tier: "Basis", emergency_tier: "Basis", lgs: 7, vorhaltevolumen_br: 1357.8, vorhalte_budget_eur: 6211809, site_open_after: false, bed_util_after: 0.0, or_util_after: 0.0 },
-    { site_id: "990801104", name: "Modellklinik Oberrhein (Standort D)", city: "Oberrhein-Süd (Modell D)", plz: "79206", lat: 48.0289, lon: 7.5811, icu_tier: "Basis", emergency_tier: "Basis", lgs: 6, vorhaltevolumen_br: 1230.4, vorhalte_budget_eur: 5629264, site_open_after: true, bed_util_after: 0.92, or_util_after: 0.78 }
-  ],
-  retention: [
-    { from_site: "990801101", to_site: "990801103", road_km: 92.5, retention: 0.5239 },
-    { from_site: "990801102", to_site: "990801103", road_km: 57.6, retention: 0.6807 },
-    { from_site: "990801102", to_site: "990801104", road_km: 31.9, retention: 0.7966 },
-    { from_site: "990801103", to_site: "990801104", road_km: 62.8, retention: 0.6574 }
-  ],
-  convergence: [
-    { year: 2027, factor: 1.00, budget_eur: 33303406 },
-    { year: 2028, factor: 0.66, budget_eur: 33845048 },
-    { year: 2029, factor: 0.33, budget_eur: 34370760 },
-    { year: 2030, factor: 0.00, budget_eur: 34896472 }
-  ],
-  scenarios: [
-    { scenario: "Markt wie heute", revenue_sq_eur: 103762186, ebitda_sq_eur: 5892000, margin_sq: 0.0568, ebitda_plan_eur: 10112000, margin_plan: 0.1112, delta_eur: 4220000 },
-    { scenario: "Wettbewerber-Fallzahlen +20%", revenue_sq_eur: 99726045, ebitda_sq_eur: 1906855, margin_sq: 0.0191, ebitda_plan_eur: 6580924, margin_plan: 0.0752, delta_eur: 4674068 },
-    { scenario: "Neuer Wettbewerber je LG", revenue_sq_eur: 100416780, ebitda_sq_eur: 2591000, margin_sq: 0.0258, ebitda_plan_eur: 7268000, margin_plan: 0.0825, delta_eur: 4677000 }
-  ],
-  frontier: [
-    { max_closures: 0, closures: 0, worst_case_ebitda_eur: 1906855, gain_eur: 0, units_closed: [], newly_closed_human: [], all_closed_human: [] },
-    { max_closures: 1, closures: 1, worst_case_ebitda_eur: 2334728, gain_eur: 427873, units_closed: ["990801104/LG023"], newly_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"] },
-    { max_closures: 2, closures: 2, worst_case_ebitda_eur: 2758362, gain_eur: 851507, units_closed: ["990801104/LG023", "990801104/LG024"], newly_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Knie"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie"] },
-    { max_closures: 3, closures: 3, worst_case_ebitda_eur: 3066585, gain_eur: 1159730, units_closed: ["990801104/LG023", "990801104/LG024", "990801103/LG042"], newly_closed_human: ["Hochschwarzwald (Modell C) — Geburten"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Geburten"] },
-    { max_closures: 10, closures: 10, worst_case_ebitda_eur: 6580924, gain_eur: 4674068, units_closed: ["990801103/ALL"], newly_closed_human: ["Vollständige Bündelung Standort C (Hochschwarzwald)"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Geburten", "Vollständige Bündelung Standort C (Hochschwarzwald)"] }
-  ],
-  units: [
-    { site_id: "990801101", city: "Bodensee-Nord (Modell A)", service_group_code: "LG001", lg_name: "Allgemeine Innere Medizin", keep: true, cases_now: 3380, cases_after: 3380, contribution_now_eur: 2604661, contribution_after_eur: 2604661, action: "keep" },
-    { site_id: "990801102", city: "Markgräflerland (Modell B)", service_group_code: "LG023", lg_name: "Endoprothetik Hüfte", keep: true, cases_now: 415, cases_after: 546, contribution_now_eur: 405446, contribution_after_eur: 941958, action: "keep, receives 131 cases" },
-    { site_id: "990801104", city: "Oberrhein-Süd (Modell D)", service_group_code: "LG023", lg_name: "Endoprothetik Hüfte", keep: false, cases_now: 139, cases_after: 0, contribution_now_eur: -412000, contribution_after_eur: 0, action: "close -> Modell B" },
-    { site_id: "990801104", city: "Oberrhein-Süd (Modell D)", service_group_code: "LG024", lg_name: "Endoprothetik Knie", keep: false, cases_now: 114, cases_after: 0, contribution_now_eur: -423600, contribution_after_eur: 0, action: "close -> Modell B" },
-    { site_id: "990801103", city: "Hochschwarzwald (Modell C)", service_group_code: "LG042", lg_name: "Geburten", keep: false, cases_now: 358, cases_after: 0, contribution_now_eur: -308200, contribution_after_eur: 0, action: "close -> Modell A" }
-  ],
-  short_stay_top: [
-    { site_id: "990801101", service_group_code: "LG001", cases_0_nights: 249, cases_1_2_nights: 936, shock_2027_sameday_eur: 0, shock_2028_kurzzeit_eur: 104950 },
-    { site_id: "990801101", service_group_code: "LG014", cases_0_nights: 112, cases_1_2_nights: 371, shock_2027_sameday_eur: 132984, shock_2028_kurzzeit_eur: 97555 },
-    { site_id: "990801102", service_group_code: "LG001", cases_0_nights: 192, cases_1_2_nights: 862, shock_2027_sameday_eur: 0, shock_2028_kurzzeit_eur: 96518 },
-    { site_id: "990801102", service_group_code: "LG014", cases_0_nights: 89, cases_1_2_nights: 337, shock_2027_sameday_eur: 102092, shock_2028_kurzzeit_eur: 85110 }
-  ],
-  procurement_top: [
-    { product: "GTIN:2000000000268", site_id: "990801101", city: "Bodensee-Nord (Modell A)", cost_group: "5", avg_price: 6569.41, p10_price: 4850.85, leakage_eur: 335120 },
-    { product: "GTIN:2000000000268", site_id: "990801102", city: "Markgräflerland (Modell B)", cost_group: "5", avg_price: 6169.47, p10_price: 4850.85, leakage_eur: 72524 },
-    { product: "GTIN:2000000000329", site_id: "990801103", city: "Hochschwarzwald (Modell C)", cost_group: "5", avg_price: 3117.22, p10_price: 2499.61, leakage_eur: 63613 },
-    { product: "GTIN:2000000000923", site_id: "990801103", city: "Hochschwarzwald (Modell C)", cost_group: "5", avg_price: 2692.03, p10_price: 2229.17, leakage_eur: 60172 },
-    { product: "GTIN:2000000000268", site_id: "990801104", city: "Oberrhein-Süd (Modell D)", cost_group: "5", avg_price: 5550.49, p10_price: 4850.85, leakage_eur: 53873 }
-  ],
-  privacy: {
-    k_threshold: 5,
-    distinct_sites: 4,
-    secondary_suppression: "passed",
-    stay_bucket_parent_lock: "passed",
-    drg_detail_reconciles_to_lg_totals: "passed",
-    case_keys_in_output: 0
-  }
-};
-
+let DATA = JSON.parse(document.getElementById("vektor-payload").textContent);
 const eur = v => (v == null || isNaN(v)) ? "n/a" : new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
-const eurM = v => {
-  const sign = v > 0 ? "+" : "";
-  return `${sign}${(v / 1e6).toFixed(2).replace(".", ",")} Mio. €`;
-};
+const eurM = v => `${v > 0 ? "+" : ""}${(v / 1e6).toFixed(2).replace(".", ",")} Mio. €`;
 const pct = v => (v == null || isNaN(v)) ? "n/a" : `${(v * 100).toFixed(1).replace(".", ",")} %`;
-
 function setMode(mode) {
   document.getElementById("cfoView").classList.toggle("hidden", mode !== "cfo");
   document.getElementById("techView").classList.toggle("hidden", mode !== "tech");
   document.getElementById("btnCfo").classList.toggle("active", mode === "cfo");
   document.getElementById("btnTech").classList.toggle("active", mode === "tech");
 }
-
 function loadFile(evt) {
-  const file = evt.target.files[0];
-  if (!file) return;
+  const file = evt.target.files[0]; if (!file) return;
   const reader = new FileReader();
-  reader.onload = e => {
-    try {
-      const parsed = JSON.parse(e.target.result);
-      DATA = parsed;
-      renderAll();
-    } catch (err) {
-      alert("Invalid JSON file: " + err.message);
-    }
-  };
+  reader.onload = e => { try { DATA = JSON.parse(e.target.result); renderAll(); } catch (err) { alert("Invalid JSON: " + err.message); } };
   reader.readAsText(file, "utf-8");
 }
-
 function renderStep(idx) {
-  const f = DATA.frontier || [];
-  if (!f.length) return;
+  const f = DATA.frontier || []; if (!f.length) return;
   const step = f[Math.min(Math.max(idx, 0), f.length - 1)];
-  document.getElementById("stepBadge").textContent = `${step.closures} Closure(s)`;
+  document.getElementById("stepBadge").textContent = `${step.closures} Proposal(s)`;
   document.getElementById("stepEbitda").textContent = eur(step.worst_case_ebitda_eur);
   document.getElementById("stepGain").textContent = `+${eur(step.gain_eur)} / yr`;
   const ul = document.getElementById("stepList");
-  const items = step.all_closed_human && step.all_closed_human.length ? step.all_closed_human : [];
-  ul.innerHTML = items.length
-    ? items.map((label, i) => `<li><span>${i + 1}. ${label}</span><span class="pill neg">Consolidate</span></li>`).join("")
-    : `<li><span>Status quo — all model units remain open.</span><span class="pill neutral">Baseline</span></li>`;
+  const items = step.all_closed_human || [];
+  ul.innerHTML = items.length ? items.map((l, i) => `<li><span>${i + 1}. ${l}</span><span class="pill neg">Propose Closure</span></li>`).join("")
+    : `<li><span>Status quo — all units remain open.</span><span class="pill neutral">Baseline</span></li>`;
 }
-
 function renderMap() {
-  const svg = document.getElementById("networkSvg");
-  const sites = DATA.sites || [];
+  const svg = document.getElementById("networkSvg"); const sites = DATA.sites || [];
   if (!sites.length) { svg.innerHTML = ""; return; }
   const lats = sites.map(s => s.lat), lons = sites.map(s => s.lon);
-  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
-  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats), minLon = Math.min(...lons), maxLon = Math.max(...lons);
   const padX = 75, padY = 42, W = 520, H = 270;
-  const proj = s => {
-    const x = maxLon === minLon ? W / 2 : padX + ((s.lon - minLon) / (maxLon - minLon)) * (W - 2 * padX);
-    const y = maxLat === minLat ? H / 2 : H - padY - ((s.lat - minLat) / (maxLat - minLat)) * (H - 2 * padY);
-    return { x, y };
-  };
   const pos = {};
-  sites.forEach(s => { pos[s.site_id] = proj(s); });
-
+  sites.forEach(s => {
+    pos[s.site_id] = {
+      x: maxLon === minLon ? W / 2 : padX + ((s.lon - minLon) / (maxLon - minLon)) * (W - 2 * padX),
+      y: maxLat === minLat ? H / 2 : H - padY - ((s.lat - minLat) / (maxLat - minLat)) * (H - 2 * padY)
+    };
+  });
   let lines = "";
   (DATA.retention || []).forEach(r => {
-    const a = pos[r.from_site], b = pos[r.to_site];
-    if (!a || !b) return;
+    const a = pos[r.from_site], b = pos[r.to_site]; if (!a || !b) return;
     const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
     lines += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" />`;
     lines += `<rect x="${mx - 36}" y="${my - 10}" width="72" height="19" rx="4" fill="#ffffff" stroke="#e2e8f0" />`;
     lines += `<text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${r.road_km} km · ${Math.round(r.retention * 100)}%</text>`;
   });
-
   let nodes = "";
   sites.forEach(s => {
-    const p = pos[s.site_id];
-    const fill = s.site_open_after ? "#0f4c81" : "#b91c1c";
+    const p = pos[s.site_id]; const fill = s.site_open_after ? "#0f4c81" : "#b91c1c";
     nodes += `<circle cx="${p.x}" cy="${p.y}" r="10" fill="${fill}" stroke="#ffffff" stroke-width="2.5" />`;
     nodes += `<text x="${p.x}" y="${p.y - 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">${s.city}</text>`;
-    nodes += `<text x="${p.x}" y="${p.y + 23}" text-anchor="middle" font-size="10" fill="#64748b">${s.site_open_after ? "Open · ICU " + s.icu_tier : "Full-site consolidation"}</text>`;
+    nodes += `<text x="${p.x}" y="${p.y + 23}" text-anchor="middle" font-size="10" fill="#64748b">${s.site_open_after ? "Open · ICU " + s.icu_tier + " · ER " + s.emergency_tier : "Full-site consolidation proposal"}</text>`;
   });
   svg.innerHTML = lines + nodes;
-
-  document.getElementById("siteCards").innerHTML = sites.map(s => `
-    <div class="bar-row">
-      <div class="bar-meta">
-        <span><strong>${s.name}</strong></span>
-        <span>${s.site_open_after ? `Beds ${pct(s.bed_util_after)} · OR ${pct(s.or_util_after)}` : "Closed in optimal plan"}</span>
-      </div>
-      <div class="bar-track"><div class="bar-fill ${s.site_open_after ? "" : "closed"}" style="width:${Math.round((s.bed_util_after || 0) * 100)}%"></div></div>
-    </div>
-  `).join("");
+  document.getElementById("siteCards").innerHTML = sites.map(s => `<div class="bar-row"><div class="bar-meta"><span><strong>${s.name}</strong></span><span>${s.site_open_after ? `Beds ${pct(s.bed_util_after)} · OR ${pct(s.or_util_after)}` : "Proposed site closure"}</span></div><div class="bar-track"><div class="bar-fill ${s.site_open_after ? "" : "closed"}" style="width:${Math.round((s.bed_util_after || 0) * 100)}%"></div></div></div>`).join("");
 }
-
 function renderPrivacy(elId) {
   const p = DATA.privacy || {};
   const tiles = [
-    ["k-Anonymity", `k >= ${p.k_threshold ?? 5}`],
+    ["k-Anonymity Floor", `k >= ${p.k_threshold ?? 5}`],
     ["Secondary Suppression", p.secondary_suppression || "passed"],
+    ["Export-Period Policy", p.export_period_policy || "fixed_non_overlapping"],
     ["Stay-Bucket Lock", p.stay_bucket_parent_lock || "passed"],
     ["DRG Reconciliation", p.drg_detail_reconciles_to_lg_totals || "passed"],
-    ["Case Keys Leaked", String(p.case_keys_in_output ?? 0)],
-    ["Distinct Sites", String(p.distinct_sites ?? "–")]
+    ["Case Keys Leaked", String(p.case_keys_in_output ?? 0)]
   ];
-  document.getElementById(elId).innerHTML = tiles.map(([k, v]) => `
-    <div class="audit-tile"><div class="k">${k}</div><div class="v">${v}</div></div>
-  `).join("");
+  document.getElementById(elId).innerHTML = tiles.map(([k, v]) => `<div class="audit-tile"><div class="k">${k}</div><div class="v">${v}</div></div>`).join("");
 }
-
 function renderAll() {
   const isSynth = DATA.is_synthetic_demo !== false;
   const banner = document.getElementById("synthBanner");
   banner.classList.toggle("hidden", !isSynth);
-  if (isSynth && DATA.disclaimer) banner.textContent = DATA.disclaimer;
-
+  banner.textContent = DATA.disclaimer || "SYNTHETIC MODEL DEMONSTRATION";
   document.getElementById("landBadge").textContent = DATA.land || "DE";
-  document.getElementById("metaBar").innerHTML = `
-    <span><strong>Model Portfolio:</strong> ${DATA.cluster_name || "–"}</span>
-    <span><strong>LBFW:</strong> ${(DATA.lbfw_eur || 0).toLocaleString("de-DE", { minimumFractionDigits: 2 })} € (${DATA.lbfw_label || ""})</span>
-    <span><strong>Cost Base:</strong> ${DATA.cost_source || "InEK Norm / Illustrative"}</span>
-    <span><strong>Market:</strong> ${DATA.market_source || "–"}</span>
-  `;
-
+  document.getElementById("metaBar").innerHTML = `<span><strong>Portfolio:</strong> ${DATA.cluster_name || "–"}</span><span><strong>LBFW:</strong> ${(DATA.lbfw_eur || 0).toLocaleString("de-DE", { minimumFractionDigits: 2 })} € (${DATA.lbfw_label || ""})</span><span><strong>Cost Base:</strong> ${DATA.cost_source || "–"}</span><span><strong>Market:</strong> ${DATA.market_source || "–"}</span>`;
+  const ma = DATA.model_assumptions || {};
+  document.getElementById("approvalNotice").textContent = `${DATA.land_approval_note || ""} | Emergency-tier policy: ${ma.emergency_tier_policy || "lock_core"} | Transition cost: ${eur(ma.transition_cost_per_closed_unit_eur)}/closed unit/yr.`;
   const h = DATA.headline || {};
   document.getElementById("kpiUpside").textContent = `${eurM(h.portfolio_upside_eur || 0)} / yr`;
-  document.getElementById("kpiUpsideSub").textContent = `Worst-case EBITDA: ${eur(h.worst_case_ebitda_sq_eur)} → ${eur(h.worst_case_ebitda_plan_eur)}`;
-
-  document.getElementById("kpiProc").textContent = `${eurM(h.procurement_recoverable_eur || 0)} / yr`;
-  document.getElementById("kpiProcSub").textContent = `${pct(h.procurement_pct)} of ${eur(h.procurement_spend_eur)} benchmarked KAG 4–6 spend`;
-
+  document.getElementById("kpiUpsideSub").textContent = `Worst-case EBITDA: ${eur(h.worst_case_ebitda_sq_eur)} → ${eur(h.worst_case_ebitda_plan_eur)} (net released OH: ${eur(h.net_released_overhead_eur || 0)})`;
+  const pMax = h.procurement_max_gap_p10_eur ?? h.procurement_recoverable_eur ?? 0;
+  document.getElementById("kpiProc").textContent = `${eurM(pMax)} / yr (max)`;
+  document.getElementById("kpiProcSub").textContent = `Realistic 40–60% capture: ${eur(h.procurement_realistic_low_eur ?? pMax * 0.4)}–${eur(h.procurement_realistic_high_eur ?? pMax * 0.6)}/yr (${pct(h.procurement_pct)} of ${eur(h.procurement_spend_eur)})`;
   const totalRisk = (h.mc_p05_eur || 0) - (h.short_stay_total_eur || 0);
   document.getElementById("kpiRisk").textContent = `${eurM(totalRisk)} / yr`;
-  document.getElementById("kpiRiskSub").textContent = `P5 rival shock (${eur(h.mc_p05_eur)}) + short-stay sensitivity (-${eur(h.short_stay_total_eur)})`;
-
-  const slider = document.getElementById("stepSlider");
-  const f = DATA.frontier || [];
-  slider.max = Math.max(0, f.length - 1);
-  const initStep = Math.min(3, Math.max(0, f.length - 1));
-  slider.value = initStep;
-  renderStep(initStep);
-  renderMap();
-
-  const pTop = (DATA.procurement_top || []).slice(0, 5);
-  const maxLeak = Math.max(...pTop.map(r => r.leakage_eur || 0), 1);
-  document.getElementById("procBars").innerHTML = pTop.map(r => `
-    <div class="bar-row">
-      <div class="bar-meta">
-        <span><strong>${r.city}</strong> · ${r.product} (KAG ${r.cost_group})</span>
-        <span style="color:var(--pos);font-weight:700;">+${eur(r.leakage_eur)}</span>
-      </div>
-      <div class="bar-track"><div class="bar-fill pos" style="width:${Math.round((r.leakage_eur / maxLeak) * 100)}%"></div></div>
-    </div>
-  `).join("");
-
-  renderPrivacy("cfoPrivacy");
-  renderPrivacy("techPrivacy");
-
-  document.getElementById("scenarioTable").innerHTML = (DATA.scenarios || []).map(s => `
-    <tr>
-      <td><strong>${s.scenario}</strong></td>
-      <td class="num">${eur(s.revenue_sq_eur)}</td>
-      <td class="num">${eur(s.ebitda_sq_eur)}</td>
-      <td class="num">${pct(s.margin_sq)}</td>
-      <td class="num">${eur(s.ebitda_plan_eur)}</td>
-      <td class="num">${pct(s.margin_plan)}</td>
-      <td class="num" style="color:var(--pos);font-weight:700;">+${eur(s.delta_eur)}</td>
-    </tr>
-  `).join("");
-
-  document.getElementById("convTable").innerHTML = (DATA.convergence || []).map(c => `
-    <tr><td>${c.year}</td><td class="num">${Number(c.factor).toFixed(2)}</td><td class="num">${eur(c.budget_eur)}</td></tr>
-  `).join("");
-
+  document.getElementById("kpiRiskSub").textContent = `P5 rival shock (${eur(h.mc_p05_eur)}) + hypothetical short-stay sensitivity (-${eur(h.short_stay_total_eur)})`;
+  const slider = document.getElementById("stepSlider"); const f = DATA.frontier || [];
+  slider.max = Math.max(0, f.length - 1); const initStep = Math.min(3, Math.max(0, f.length - 1));
+  slider.value = initStep; renderStep(initStep); renderMap();
+  const pTop = (DATA.procurement_top || []).slice(0, 5); const maxLeak = Math.max(...pTop.map(r => r.leakage_eur || 0), 1);
+  document.getElementById("procBars").innerHTML = pTop.map(r => `<div class="bar-row"><div class="bar-meta"><span><strong>${r.city}</strong> · ${r.product} (KAG ${r.cost_group})</span><span style="color:var(--pos);font-weight:700;">+${eur(r.leakage_eur)}</span></div><div class="bar-track"><div class="bar-fill pos" style="width:${Math.round((r.leakage_eur / maxLeak) * 100)}%"></div></div></div>`).join("");
+  renderPrivacy("cfoPrivacy"); renderPrivacy("techPrivacy");
+  document.getElementById("scenarioTable").innerHTML = (DATA.scenarios || []).map(s => `<tr><td><strong>${s.scenario}</strong></td><td class="num">${eur(s.revenue_sq_eur)}</td><td class="num">${eur(s.ebitda_sq_eur)}</td><td class="num">${eur(s.ebitda_plan_eur)}</td><td class="num">${eur(s.released_overhead_eur || 0)}</td><td class="num">${eur(s.site_closure_cost_eur || 0)}</td><td class="num" style="color:var(--pos);font-weight:700;">+${eur(s.delta_eur)}</td></tr>`).join("");
+  document.getElementById("convTable").innerHTML = (DATA.convergence || []).map(c => `<tr><td>${c.year}</td><td class="num">${Number(c.factor).toFixed(2)}</td><td class="num">${eur(c.budget_eur)}</td></tr>`).join("");
   const siteMap = Object.fromEntries((DATA.sites || []).map(s => [s.site_id, s.city]));
-  document.getElementById("shortStayTable").innerHTML = (DATA.short_stay_top || []).slice(0, 8).map(r => `
-    <tr>
-      <td>${siteMap[r.site_id] || r.site_id}</td>
-      <td>${r.service_group_code}</td>
-      <td class="num">${Math.round(r.cases_0_nights || 0)}</td>
-      <td class="num">${Math.round(r.cases_1_2_nights || 0)}</td>
-      <td class="num">${eur(r.shock_2027_sameday_eur)}</td>
-      <td class="num">${eur(r.shock_2028_kurzzeit_eur)}</td>
-    </tr>
-  `).join("");
-
-  document.getElementById("unitsTable").innerHTML = (DATA.units || []).map(u => `
-    <tr>
-      <td>${u.city}</td>
-      <td>${u.service_group_code} — ${u.lg_name}</td>
-      <td><span class="pill ${u.keep ? "pos" : "neg"}">${u.keep ? "Keep" : "Consolidate"}</span></td>
-      <td class="num">${Math.round(u.cases_now || 0)}</td>
-      <td class="num">${Math.round(u.cases_after || 0)}</td>
-      <td class="num">${eur(u.contribution_now_eur)}</td>
-      <td class="num">${eur(u.contribution_after_eur)}</td>
-    </tr>
-  `).join("");
+  document.getElementById("shortStayTable").innerHTML = (DATA.short_stay_top || []).slice(0, 8).map(r => `<tr><td>${siteMap[r.site_id] || r.site_id}</td><td>${r.service_group_code}</td><td class="num">${Math.round(r.cases_0_nights || 0)}</td><td class="num">${Math.round(r.cases_1_2_nights || 0)}</td><td class="num">${eur(r.shock_2027_sameday_eur)}</td><td class="num">${eur(r.shock_2028_kurzzeit_eur)}</td></tr>`).join("");
+  document.getElementById("unitsTable").innerHTML = (DATA.units || []).map(u => `<tr><td>${u.city}</td><td>${u.service_group_code} — ${u.lg_name}</td><td><span class="pill ${u.keep ? "pos" : "neg"}">${u.keep ? "Keep" : "Propose Closure"}</span></td><td class="num">${Math.round(u.cases_now || 0)}</td><td class="num">${Math.round(u.cases_after || 0)}</td><td class="num">${eur(u.contribution_now_eur)}</td><td class="num">${eur(u.contribution_after_eur)}</td></tr>`).join("");
 }
-
 renderAll();
 </script>
 </body>

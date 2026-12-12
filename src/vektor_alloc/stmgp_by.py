@@ -1,27 +1,18 @@
-"""Bayern (DE-BY) lightweight StMGP assignment parser and synthetic urban federal runner.
+"""Bayern (DE-BY) StMGP assignment parser and thin urban federal runner.
 
-Zero duplicated solver/warehouse code: delegates execution to `bw_market.run_state_demo()` while
-providing Bayern-specific regulatory inputs:
-  * Verified Bayern 2026 Landesbasisfallwerte (vdek.com, verified 12.12.2026):
-      - 4,562.26 EUR ohne Ausgleiche (LBFW_2026_Final_2026.05.28.pdf)
-      - 4,575.46 EUR inkl. Tariferhöhungsrate (LBFW_2026_inkl_Tarifrate_Stand_30092026.pdf)
-  * Parser for Bavarian StMGP Leistungsgruppen assignment tables (.csv/.xlsx), resolving German
-    LG names to canonical LGxxx codes and tagging selective elective LGs (LG023, LG024, LG025,
-    LG026, LG028, LG030).
-  * Fictional 4-campus urban contrast cluster (`BY_DEMO_CLUSTER`, Modellverbund Oberbayern) using
-    99-prefixed synthetic IDs and urban grid coordinates (5–13 km road distances -> 88–92%
-    patient retention) to demonstrate asymmetric selective-LG splits without naming any real site.
+Decoupled from `bw_market.py`: imports shared federal values and `run_state_demo()` directly
+from `vektor_alloc.federal`.
 
 Usage:
-  vektor-demo-by
-  vektor-demo-by --stmgp-file ../hospitaldata/stmgp_bayern.csv
-  vektor-demo-by --lbfw-mode 2026_tarif
+  vektor-demo-by --force
+  vektor-demo-by --stmgp-file ../hospitaldata/stmgp_bayern.csv --force
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import re
@@ -32,24 +23,24 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from vektor_alloc import bw_market
+from vektor_alloc import federal
 
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = federal.PROJECT_ROOT
 LAND_BY = "DE-BY"
 
 # Verified Bayern Landesbasisfallwerte 2026 (vdek.com, verified 12.12.2026):
 LBFW_BY_2026_VDEK = 4562.26            # ohne Ausgleiche (LBFW_2026_Final_2026.05.28.pdf)
 LBFW_BY_2026_TARIF_VDEK = 4575.46      # inkl. Tariferhöhungsrate (Stand 30.09.2026; Zahlbetrag 4,615.06 EUR)
-LBFW_BY_2027_PROJECTED = round(LBFW_BY_2026_VDEK * (1.0 + bw_market.VERAENDERUNGSWERT_2027_ILLUSTRATIVE), 2)
+# 2027 projection escalates from the post-Tarifrate 2026 base by the statutory 3.42 %
+# Veränderungswert DRG (§ 9 Abs. 1b KHEntgG). Confirm negotiation base before live billing use.
+LBFW_BY_2027_PROJECTED = round(
+    LBFW_BY_2026_TARIF_VDEK * (1.0 + federal.VERAENDERUNGSWERT_2027_STATUTORY), 2
+)
 
-# Six elective Leistungsgruppen commonly subject to selective regional concentration
 BY_SELECTIVE_LGS = ("LG023", "LG024", "LG025", "LG026", "LG028", "LG030")
 
-# Fictional 4-campus urban model cluster in Oberbayern (99-prefixed synthetic Standortnummern).
-# Illustrates an asymmetric selective-LG assignment across campuses (6 / 4 / 0 / 0 selective LGs)
-# over dense intra-city road distances (5–13 km).
-BY_DEMO_CLUSTER = [
-    bw_market.BwSiteProfile(
+BY_DEMO_CLUSTER: tuple[federal.SiteProfileSpec, ...] = (
+    federal.SiteProfileSpec(
         site_id="990901101",
         name="Modellcampus Oberbayern-Nordost (Campus A)",
         city="Oberbayern-Nordost (Campus A)",
@@ -64,7 +55,7 @@ BY_DEMO_CLUSTER = [
             "LG038": 920, "LG053": 1150, "LG054": 860, "LG064": 540,
         },
     ),
-    bw_market.BwSiteProfile(
+    federal.SiteProfileSpec(
         site_id="990901102",
         name="Modellcampus Oberbayern-Süd (Campus B)",
         city="Oberbayern-Süd (Campus B)",
@@ -79,7 +70,7 @@ BY_DEMO_CLUSTER = [
             "LG039": 620, "LG042": 1450, "LG053": 780, "LG054": 560, "LG064": 310,
         },
     ),
-    bw_market.BwSiteProfile(
+    federal.SiteProfileSpec(
         site_id="990901103",
         name="Modellcampus Oberbayern-Südost (Campus C)",
         city="Oberbayern-Südost (Campus C)",
@@ -93,7 +84,7 @@ BY_DEMO_CLUSTER = [
             "LG039": 440, "LG042": 740, "LG056": 590, "LG064": 240,
         },
     ),
-    bw_market.BwSiteProfile(
+    federal.SiteProfileSpec(
         site_id="990901104",
         name="Modellcampus Oberbayern-Nord (Campus D)",
         city="Oberbayern-Nord (Campus D)",
@@ -107,7 +98,7 @@ BY_DEMO_CLUSTER = [
             "LG039": 580, "LG042": 1320, "LG056": 420, "LG064": 260,
         },
     ),
-]
+)
 
 _STMGP_COL_PATTERNS = {
     "region": re.compile(r"^(regierungsbezirk|region)$", re.IGNORECASE),
@@ -143,7 +134,7 @@ def resolve_lg_code(raw: str | None, lookup: dict[str, str] | None = None) -> st
     text = str(raw).strip()
     if not text:
         return None
-    m_code = re.match(r"^(?:LG\s*)?0*(\d{1,2})(?:\s*[-–.:]\s*.*)?$", text, re.IGNORECASE)
+    m_code = re.match(r"^(?:LG\s*)?0*(\d{1,2})\b(?:\s*[-–.:]\s*.*)?$", text, re.IGNORECASE)
     if m_code:
         num = int(m_code.group(1))
         if 1 <= num <= 65:
@@ -152,7 +143,6 @@ def resolve_lg_code(raw: str | None, lookup: dict[str, str] | None = None) -> st
     key = _norm_key(text)
     if key in table:
         return table[key]
-    # Substring fallback for minor StMGP wording variations
     for name_key, code in table.items():
         if len(name_key) >= 8 and (name_key in key or key in name_key):
             return code
@@ -194,11 +184,7 @@ def read_stmgp_assignments(
     sheet: str | int = 0,
     source: str = "STMGP_BY",
 ) -> pd.DataFrame:
-    """Parse StMGP Bayern site-by-site Leistungsgruppen assignment table (.csv/.tsv/.xlsx).
-
-    Returns a canonical DataFrame compatible with `ref_lg_assignment` plus `site_name`, `region`,
-    `county`, and `is_selective_lg` (flagging the 6 competitive StMGP LGs).
-    """
+    """Parse StMGP Bayern site-by-site Leistungsgruppen assignment table (.csv/.tsv/.xlsx)."""
     rows = _read_rows(Path(path), sheet=sheet)
     header_idx, col = _detect_stmgp_cols(rows)
     lookup = _lg_lookup()
@@ -223,9 +209,6 @@ def read_stmgp_assignments(
         if not site_id and not site_name:
             continue
         if not site_id:
-            # Deterministic 9-digit 98-prefixed proxy ID when StMGP table omits Standortnummer
-            import hashlib
-
             digest = int(hashlib.sha256(_norm_key(site_name).encode("utf-8")).hexdigest()[:7], 16) % 9_000_000
             site_id = f"98{digest:07d}"
         assigned_raw = _val("assigned").lower()
@@ -256,7 +239,6 @@ def read_stmgp_assignments(
 
 
 def summarize_stmgp_assignments(df: pd.DataFrame) -> dict:
-    """Summary metrics for an ingested StMGP Bayern assignment table."""
     assigned = df[df["assigned"]]
     return {
         "total_rows": int(len(df)),
@@ -267,38 +249,21 @@ def summarize_stmgp_assignments(df: pd.DataFrame) -> dict:
     }
 
 
-def run_by_demo(
-    workdir: Path,
-    inek_dir: Path | None = None,
+def by_config(
     lbfw_mode: str = "2026_vdek",
-    cost_matrix_path: Path | None = None,
-    inek_pub_path: Path | None = None,
-    gba_dir: Path | None = None,
-    stmgp_file: Path | None = None,
-) -> dict:
-    """Run the complete federal A + B + C synthetic urban model pipeline for Bayern (DE-BY)."""
+    extra_note: str = "Synthetic asymmetric selective-LG profile (6 / 4 / 0 / 0 across Campuses A–D)",
+    emergency_tier_policy: str = "lock_core",
+) -> federal.StateConfig:
     if lbfw_mode == "2026_tarif":
         lbfw_eur = LBFW_BY_2026_TARIF_VDEK
         lbfw_label = "2026 Bayern LBFW inkl. Tarifrate (vdek Stand 30.09.2026)"
     elif lbfw_mode == "2027_projected":
         lbfw_eur = LBFW_BY_2027_PROJECTED
-        lbfw_label = "2027 illustrative (+3.42% Veränderungswert DRG)"
+        lbfw_label = "2027 illustrative (2026 post-Tarifrate base x 1.0342 under § 9 Abs. 1b KHEntgG)"
     else:
         lbfw_eur = LBFW_BY_2026_VDEK
         lbfw_label = "2026 Bayern LBFW ohne Ausgleiche (vdek 28.05.2026)"
-
-    extra_note = "Synthetic asymmetric selective-LG profile (6 / 4 / 0 / 0 across Campuses A–D)"
-    stmgp_summary = None
-    if stmgp_file is not None and Path(stmgp_file).exists():
-        stmgp_df = read_stmgp_assignments(Path(stmgp_file))
-        stmgp_summary = summarize_stmgp_assignments(stmgp_df)
-        extra_note = (
-            f"StMGP table loaded ({stmgp_summary['assigned_rows']} Zuweisungen, "
-            f"{stmgp_summary['distinct_sites']} sites, {stmgp_summary['selective_lg_assignments']} selective LGs)"
-        )
-
-    res = bw_market.run_state_demo(
-        workdir=workdir,
+    return federal.StateConfig(
         land=LAND_BY,
         land_name="Bayern",
         cluster_name="Modellverbund Oberbayern (Synthetisches BY-Stadtmodell)",
@@ -309,13 +274,42 @@ def run_by_demo(
         file_prefix="by",
         transition_note="Transition planning horizon (2027–2030)",
         geography_note="across dense urban grid distances (5–13 km road -> 88–92% patient retention across all 4 model campuses)",
+        max_road_km=60.0,
+        seed=23,
+        extra_market_note=extra_note,
+        emergency_tier_policy=emergency_tier_policy,
+    )
+
+
+def run_by_demo(
+    workdir: Path,
+    inek_dir: Path | None = None,
+    lbfw_mode: str = "2026_vdek",
+    cost_matrix_path: Path | None = None,
+    inek_pub_path: Path | None = None,
+    gba_dir: Path | None = None,
+    stmgp_file: Path | None = None,
+    force: bool = False,
+    emergency_tier_policy: str = "lock_core",
+) -> dict:
+    """Run the Bayern synthetic urban model pipeline via `federal.run_state_demo()`."""
+    extra_note = "Synthetic asymmetric selective-LG profile (6 / 4 / 0 / 0 across Campuses A–D)"
+    stmgp_summary = None
+    if stmgp_file is not None and Path(stmgp_file).exists():
+        stmgp_df = read_stmgp_assignments(Path(stmgp_file))
+        stmgp_summary = summarize_stmgp_assignments(stmgp_df)
+        extra_note = (
+            f"StMGP table loaded ({stmgp_summary['assigned_rows']} Zuweisungen, "
+            f"{stmgp_summary['distinct_sites']} sites, {stmgp_summary['selective_lg_assignments']} selective LGs)"
+        )
+    res = federal.run_state_demo(
+        by_config(lbfw_mode=lbfw_mode, extra_note=extra_note, emergency_tier_policy=emergency_tier_policy),
+        workdir=workdir,
         inek_dir=inek_dir,
         cost_matrix_path=cost_matrix_path,
         inek_pub_path=inek_pub_path,
         gba_dir=gba_dir,
-        extra_market_note=extra_note,
-        max_road_km=60.0,
-        seed=23,
+        force=force,
     )
     if stmgp_summary is not None:
         res["stmgp_summary"] = stmgp_summary
@@ -326,24 +320,26 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vektor-demo-by", description=__doc__.splitlines()[0])
     parser.add_argument("--workdir", type=Path, default=PROJECT_ROOT / "data" / "demo_by")
     parser.add_argument("--inek-dir", type=Path, help="folder with InEK 2027 catalogs, Kostenmatrix and DatenBrowser exports")
-    parser.add_argument(
-        "--lbfw-mode",
-        choices=["2026_vdek", "2026_tarif", "2027_projected"],
-        default="2026_vdek",
-    )
+    parser.add_argument("--lbfw-mode", choices=["2026_vdek", "2026_tarif", "2027_projected"], default="2026_vdek")
+    parser.add_argument("--emergency-policy", choices=["lock_core", "deduction_60", "ignore"], default="lock_core")
     parser.add_argument("--cost-matrix", type=Path, help="optional InEK Report-Browser cost matrix (.xlsx/.csv)")
     parser.add_argument("--inek-pub", type=Path, help="optional InEK per-Träger Vorhaltevolumen publication file")
     parser.add_argument("--gba-dir", type=Path, help="optional folder of G-BA Qualitätsbericht XML files")
     parser.add_argument("--stmgp-file", type=Path, help="optional StMGP Bayern Leistungsgruppen export (.csv/.xlsx)")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing warehouse in workdir")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    run_by_demo(args.workdir, args.inek_dir, args.lbfw_mode, args.cost_matrix, args.inek_pub, args.gba_dir, args.stmgp_file)
+    run_by_demo(
+        args.workdir, args.inek_dir, args.lbfw_mode, args.cost_matrix, args.inek_pub, args.gba_dir,
+        args.stmgp_file, force=args.force, emergency_tier_policy=args.emergency_policy,
+    )
     print((args.workdir / "by_cfo_brief.md").read_text(encoding="utf-8"))
     print(json.dumps({
         "cfo_brief": str(args.workdir / "by_cfo_brief.md"),
         "technical_report": str(args.workdir / "by_report.md"),
         "dpo_memo": str(args.workdir / "edge_out" / "dpo_anonymization_memo.md"),
         "dashboard_json": str(args.workdir / "by_dashboard_data.json"),
+        "executive_html": str(args.workdir / "by_executive_brief.html"),
     }))
     return 0
 

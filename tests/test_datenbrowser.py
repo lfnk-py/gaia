@@ -48,3 +48,30 @@ def test_full_year_export_is_told_apart_from_in_year_deliveries(tmp_path):
     openpyxl.Workbook().save(tmp_path / "catalog.xlsx")  # no Info sheet: skipped
     assert datenbrowser.find_full_year_export(tmp_path, 2025).path.name == "Daten_b.xlsx"
     assert datenbrowser.find_full_year_export(tmp_path, 2026) is None
+
+
+def test_datenbrowser_filters_by_land_and_handles_single_line_header(tmp_path):
+    def _write(name, filter_line, delivery="Datenlieferung DRG 2025 gruppiert nach 2026"):
+        wb = openpyxl.Workbook()
+        wb.active.title = "Hinweis"
+        info = wb.create_sheet("Info")
+        info.append(["Diese Datei spiegelt die Daten einer Recherche im InEK Datenbrowser wider:"])
+        if filter_line:
+            info.append([filter_line])
+        info.append(["Datenlieferung"])
+        info.append([delivery])
+        info.append(["Anzahl Fälle", "Verweildauer"])
+        info.append(["Fallzahl", 1823375.0 if filter_line else 16535896.0])
+        drg = wb.create_sheet("DRG-Verteilung")
+        drg.append(["DRG", "Bezeichnung", "Fälle", "Prozent", "Mitt.VWD", "Stdabw.VWD"])
+        drg.append(["I47C", "Hüft-TEP", 23334.0, 0.0128, 5.8, 2.3])
+        wb.save(tmp_path / name)
+
+    _write("nat_2025.xlsx", "")
+    _write("bw_2025.xlsx", "Bundesland(Baden-Württemberg); ")
+
+    bw = datenbrowser.find_full_year_export(tmp_path, 2025, land="Baden-Württemberg")
+    nat = datenbrowser.find_full_year_export(tmp_path, 2025)
+    assert bw is not None and bw.path.name == "bw_2025.xlsx" and bw.cases == 1823375.0
+    assert nat is not None and nat.path.name == "nat_2025.xlsx"
+    assert datenbrowser.find_full_year_export(tmp_path, 2025, land="Bayern") is None

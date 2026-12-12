@@ -59,7 +59,12 @@ def _prepare_catalog(folder: Path, workdir: Path) -> tuple[Path, str]:
     return target, "synthetic fixture weights (InEK workbooks not found)"
 
 
-def run(workdir: Path, inek_dir: Path | None = None) -> dict:
+def run(workdir: Path, inek_dir: Path | None = None, force: bool = False) -> dict:
+    db_path = workdir / "warehouse.duckdb"
+    if db_path.exists() and not force:
+        raise FileExistsError(
+            f"Warehouse already exists at {db_path}. Pass force=True (--force) to overwrite or use a fresh workdir."
+        )
     workdir.mkdir(parents=True, exist_ok=True)
     inek_folder = inek_dir or PROJECT_ROOT.parent / "hospitaldata"
     catalog_csv, catalog_source = _prepare_catalog(inek_folder, workdir)
@@ -398,9 +403,10 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vektor-demo", description=__doc__.splitlines()[0])
     parser.add_argument("--workdir", type=Path, default=PROJECT_ROOT / "data" / "demo")
     parser.add_argument("--inek-dir", type=Path, help="folder with the two InEK 2027 catalog workbooks")
+    parser.add_argument("--force", action="store_true", help="overwrite an existing warehouse in workdir")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
-    run(args.workdir, args.inek_dir)
+    run(args.workdir, args.inek_dir, force=args.force)
     print((args.workdir / "report.md").read_text(encoding="utf-8"))
     print(json.dumps({"report": str(args.workdir / "report.md")}))
     return 0

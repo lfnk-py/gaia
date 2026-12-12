@@ -62,3 +62,21 @@ def test_site_requirement_gaps_of_a_portfolio():
     gaps = anlage1.site_requirement_gaps(portfolio)
     assert sorted(zip(gaps["site_id"], gaps["service_group_code"], gaps["missing_on_site"])) == [
         ("S1", "LG014", "LG064"), ("S1", "LG023", "LG001"), ("S1", "LG023", "LG064")]
+
+
+def test_site_requirement_gaps_detects_icu_tier_shortfalls_without_double_reporting():
+    portfolio = pd.DataFrame([
+        {"site_id": "S1", "service_group_code": "LG011"},
+        {"site_id": "S1", "service_group_code": "LG064"},
+        {"site_id": "S1", "service_group_code": "LG001"},
+        {"site_id": "S2", "service_group_code": "LG011"},
+        {"site_id": "S2", "service_group_code": "LG064"},
+        {"site_id": "S2", "service_group_code": "LG001"},
+        {"site_id": "S3", "service_group_code": "LG011"},
+        {"site_id": "S3", "service_group_code": "LG001"},
+    ])
+    gaps = anlage1.site_requirement_gaps(portfolio, site_icu_tiers={"S1": "Basis", "S2": "Komplex", "S3": None})
+    assert gaps[gaps["site_id"] == "S1"]["missing_on_site"].tolist() == ["LG064 tier Komplex (site has Basis)"]
+    assert gaps[gaps["site_id"] == "S2"]["missing_on_site"].tolist() == []
+    s3_lg011 = gaps[(gaps["site_id"] == "S3") & (gaps["service_group_code"] == "LG011")]["missing_on_site"].tolist()
+    assert s3_lg011 == ["LG064"]
