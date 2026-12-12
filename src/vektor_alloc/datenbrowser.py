@@ -90,13 +90,30 @@ def read_export(path: Path) -> DatenBrowserExport:
     )
 
 
-def find_full_year_export(folder: Path, year: int) -> DatenBrowserExport | None:
-    """The export of the regular delivery for a data year ('Datenlieferung DRG <year> ...'), if any."""
+def find_full_year_export(folder: Path, year: int, land: str | None = None) -> DatenBrowserExport | None:
+    """The export of the regular delivery for a data year ('Datenlieferung DRG <year> ...'), if any.
+
+    When `land` is provided (e.g. 'Baden-Württemberg'), only returns an export filtered to that
+    Bundesland. When `land` is None, prefers an unfiltered national export (no Bundesland filter)
+    and falls back to the first matching full-year export.
+    """
+    matches: list[DatenBrowserExport] = []
     for path in sorted(Path(folder).glob("*.xlsx")):
         try:
             export = read_export(path)
         except (ValueError, KeyError):
             continue
-        if any(re.search(rf"\bDatenlieferung DRG {year}\b", s) and "nterjährig" not in s for s in export.selection):
+        if not any(re.search(rf"\bDatenlieferung DRG {year}\b", s) and "nterjährig" not in s
+                   for s in export.selection):
+            continue
+        if land is not None:
+            if any(land.lower() in s.lower() for s in export.selection):
+                return export
+        else:
+            matches.append(export)
+    if land is not None or not matches:
+        return None
+    for export in matches:
+        if not any("bundesland" in s.lower() for s in export.selection):
             return export
-    return None
+    return matches[0]

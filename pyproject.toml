@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vektor-alloc"
-version = "0.1.0"
-description = "Vorhalte portfolio simulator and procurement price-dispersion scanner for German multi-site hospital groups (v0.1)"
+version = "0.2.0"
+description = "Vorhalte portfolio simulator and procurement price-dispersion scanner for German multi-site hospital groups (v0.2)"
 requires-python = ">=3.11"
 dependencies = [
     "duckdb>=1.1",
@@ -22,6 +22,7 @@ dev = ["openpyxl>=3.1", "pytest>=8"]
 vektor-catalog = "vektor_alloc.catalog:main"
 vektor-edge = "vektor_alloc.edge.collector:main"
 vektor-demo = "vektor_alloc.demo:main"
+vektor-demo-bw = "vektor_alloc.bw_market:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

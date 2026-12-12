@@ -14,6 +14,7 @@ EDGE_TABLES = {
     "site_lg_year": "fact_site_service_year",
     "site_lg_drg_year": "fact_site_service_drg_year",
     "site_quarter": "fact_site_quarter",
+    "site_stay_bucket": "fact_site_stay_bucket",
 }
 
 
@@ -57,6 +58,8 @@ def load_edge_outputs(con, edge_dir: Path, source: str = "EDGE_S21") -> dict:
     counts = {}
     for name, table in EDGE_TABLES.items():
         path = Path(edge_dir) / f"{name}.parquet"
+        if not path.exists():
+            continue
         con.execute(f"""
             INSERT OR REPLACE INTO {table} BY NAME
             SELECT *, {_q(source)} AS source FROM read_parquet({_q(path.as_posix())})
@@ -156,3 +159,42 @@ def site_resources(con, basis_year: int) -> pd.DataFrame:
         "SELECT * FROM fact_site_resources WHERE data_year = ? ORDER BY site_id, service_group_code",
         [basis_year],
     ).df()
+
+
+def stay_buckets(con, basis_year: int) -> pd.DataFrame:
+    return con.execute(
+        """
+        SELECT * FROM fact_site_stay_bucket
+        WHERE data_year = ? AND NOT is_suppressed
+        ORDER BY site_id, service_group_code, care_setting, stay_bucket
+        """,
+        [basis_year],
+    ).df()
+
+
+def load_lg_structure(con, edge_dir: Path, land: str, target_year: int, source: str = "EDGE_LG_STRUCTURE") -> int:
+    """Load optional site_lg_structure.parquet from edge collector into ref_lg_assignment."""
+    path = Path(edge_dir) / "site_lg_structure.parquet"
+    if not path.exists():
+        return 0
+    con.execute(f"""
+        INSERT OR REPLACE INTO ref_lg_assignment BY NAME
+        SELECT {_q(land)} AS land, {int(target_year)} AS target_year,
+               site_id, service_group_code, assigned, plan_cases, {_q(source)} AS source
+        FROM read_parquet({_q(path.as_posix())})
+    """)
+    return con.execute(f"SELECT COUNT(*) FROM read_parquet({_q(path.as_posix())})").fetchone()[0]
+
+
+def load_inek_publication(
+    con,
+    assignments: pd.DataFrame,
+    site_basis: pd.DataFrame,
+    land_volumes: pd.DataFrame,
+) -> dict[str, int]:
+    """Load post-Feb-28 InEK per-Träger publication frames into the German cartridge tables."""
+    return {
+        "ref_lg_assignment": load_frame(con, "ref_lg_assignment", assignments) if len(assignments) else 0,
+        "ref_site_lg_basis": load_frame(con, "ref_site_lg_basis", site_basis) if len(site_basis) else 0,
+        "ref_land_lg_volume": load_frame(con, "ref_land_lg_volume", land_volumes) if len(land_volumes) else 0,
+    }

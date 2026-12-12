@@ -81,6 +81,21 @@ CREATE TABLE IF NOT EXISTS fact_site_quarter (
     PRIMARY KEY (site_id, period_quarter, care_setting)
 );
 
+
+CREATE TABLE IF NOT EXISTS fact_site_stay_bucket (
+    site_id                VARCHAR NOT NULL,
+    data_year              INTEGER NOT NULL,
+    service_group_code     VARCHAR NOT NULL,
+    care_setting           VARCHAR NOT NULL,
+    stay_bucket            VARCHAR NOT NULL,   -- '0_nights' | '1_2_nights' | '3plus_nights'
+    case_count             BIGINT,             -- NULL when suppressed (k >= 5 + secondary suppression)
+    sum_vorhalte_br        DOUBLE,
+    sum_rdrg_br            DOUBLE,
+    is_suppressed          BOOLEAN NOT NULL,
+    source                 VARCHAR NOT NULL,
+    PRIMARY KEY (site_id, data_year, service_group_code, care_setting, stay_bucket)
+);
+
 CREATE TABLE IF NOT EXISTS fact_site_resources (
     site_id                   VARCHAR NOT NULL,
     data_year                 INTEGER NOT NULL,

@@ -24,7 +24,7 @@ the Fallpauschalenvereinbarung 2027 (FPV 2027 of 24.11.2026):
 Not covered: the exemption for transfers to certified weaning units (§ 3 Abs. 6), and leave
 days, which § 1 Abs. 7 excludes from the length of stay.
 
-Belegabteilungen weights are not imported yet: v0.1 values every case with Hauptabteilung weights.
+Supports both Hauptabteilungen (HA) and Belegabteilungen (BA, 634 DRGs in 2027).
 """
 
 from __future__ import annotations
@@ -83,32 +83,80 @@ def _sheet_rows(path: Path, sheet: str) -> list[tuple]:
         workbook.close()
 
 
-def read_full_catalog(path: Path) -> dict[str, dict]:
-    """Fallpauschalenkatalog 2027, sheet Hauptabteilungen (columns 1-12 of the printed catalog)."""
+def _resolve_sheet(path: Path, department: str) -> str:
+    """Resolve sheet name for HA (Hauptabteilungen) or BA (Belegabteilungen)."""
+    from openpyxl import load_workbook
+
+    dept = department.upper()
+    if dept not in {"HA", "BA"}:
+        raise ValueError(f"department must be 'HA' or 'BA', got {department!r}")
+    target_prefix = "hauptabteilung" if dept == "HA" else "belegabteilung"
+    wb = load_workbook(str(path), read_only=True, data_only=True)
+    try:
+        for name in wb.sheetnames:
+            if name.strip().lower().startswith(target_prefix):
+                return name
+        raise KeyError(f"No {target_prefix}* sheet found in {path.name}; sheets={wb.sheetnames}")
+    finally:
+        wb.close()
+
+
+def read_full_catalog(path: Path, department: str = "HA") -> dict[str, dict]:
+    """Fallpauschalenkatalog 2027, sheet Hauptabteilungen or Belegabteilungen.
+
+    Note: In the Belegabteilungen sheet, column 3 holds the standard BA Bewertungsrelation
+    (without Beleghebamme/Beleganästhesist) and remaining LOS/deduction columns follow the
+    same trailing layout (mvwd, ugvd_first, ugvd_day, ogvd_first, ogvd_day, transfer_day, flag).
+    """
+    sheet = _resolve_sheet(path, department)
     entries: dict[str, dict] = {}
-    for row in _sheet_rows(path, "Hauptabteilungen"):
+    for row in _sheet_rows(path, sheet):
         code = _text(row[0])
         if not DRG_RE.match(code):
             continue  # title, header, numbering and MDC heading rows
-        entries[code] = {
-            "partition": _text(row[1]),
-            "label": _text(row[2]),
-            "br_ha": _num(row[3]),
-            "mvwd": _num(row[5]),
-            "ugvd_first_day": _int(row[6]),
-            "ugvd_br_day": _num(row[7]),
-            "ogvd_first_day": _int(row[8]),
-            "ogvd_br_day": _num(row[9]),
-            "transfer_br_day": _num(row[10]),
-            "is_transfer_drg": _text(row[11]).lower() == "x",
-        }
+        if department.upper() == "HA":
+            entries[code] = {
+                "partition": _text(row[1]),
+                "label": _text(row[2]),
+                "br_ha": _num(row[3]),
+                "mvwd": _num(row[5]),
+                "ugvd_first_day": _int(row[6]),
+                "ugvd_br_day": _num(row[7]),
+                "ogvd_first_day": _int(row[8]),
+                "ogvd_br_day": _num(row[9]),
+                "transfer_br_day": _num(row[10]),
+                "is_transfer_drg": _text(row[11]).lower() == "x",
+            }
+        else:
+            # Belegabteilungen sheet may carry extra BA columns (Hebamme/Anästhesist) before mvwd.
+            # Anchor mvwd..is_transfer_drg from the standard 12-column or 15-column layout cleanly.
+            offset = 0 if len(row) <= 12 else (len(row) - 12)
+            # Detect whether col 5 looks like mvwd (or shifted right by extra BA weight cols)
+            mvwd_idx = 5 if len(row) <= 12 else (5 + offset if _num(row[5 + offset]) is not None else 5)
+            # InEK printed BA sheet: cols 0=DRG,1=Part,2=Label,3=BR_BA,4=BR_Heb,5=BR_Anae,6=BR_Both,7=MVWD...
+            # Check if col 11 is transfer flag or col 14/15 is transfer flag
+            if len(row) >= 15 and _text(row[14]).lower() in {"x", "", "-"} and _num(row[7]) is not None:
+                mvwd_idx = 7
+            entries[code] = {
+                "partition": _text(row[1]),
+                "label": _text(row[2]),
+                "br_ha": _num(row[3]),
+                "mvwd": _num(row[mvwd_idx]) if mvwd_idx < len(row) else None,
+                "ugvd_first_day": _int(row[mvwd_idx + 1]) if mvwd_idx + 1 < len(row) else None,
+                "ugvd_br_day": _num(row[mvwd_idx + 2]) if mvwd_idx + 2 < len(row) else None,
+                "ogvd_first_day": _int(row[mvwd_idx + 3]) if mvwd_idx + 3 < len(row) else None,
+                "ogvd_br_day": _num(row[mvwd_idx + 4]) if mvwd_idx + 4 < len(row) else None,
+                "transfer_br_day": _num(row[mvwd_idx + 5]) if mvwd_idx + 5 < len(row) else None,
+                "is_transfer_drg": (_text(row[mvwd_idx + 6]).lower() == "x") if mvwd_idx + 6 < len(row) else False,
+            }
     return entries
 
 
-def read_split_catalog(path: Path) -> dict[str, dict]:
-    """Zerlegter Fallpauschalenkatalog 2027, sheet Hauptabteilungen."""
+def read_split_catalog(path: Path, department: str = "HA") -> dict[str, dict]:
+    """Zerlegter Fallpauschalenkatalog 2027, sheet Hauptabteilungen or Belegabteilungen."""
+    sheet = _resolve_sheet(path, department)
     entries: dict[str, dict] = {}
-    for row in _sheet_rows(path, "Hauptabteilungen"):
+    for row in _sheet_rows(path, sheet):
         code = _text(row[1]) if len(row) > 1 else ""
         if not DRG_RE.match(code):
             continue
@@ -116,12 +164,12 @@ def read_split_catalog(path: Path) -> dict[str, dict]:
             "mdc": _text(row[0]),
             "vorhalte_br": _num(row[4]),
             "rdrg_br": _num(row[5]),
-            "ugvd_vorhalte_br_day": _num(row[8]),
-            "ugvd_rdrg_br_day": _num(row[9]),
-            "ogvd_vorhalte_br_day": _num(row[10]),
-            "ogvd_rdrg_br_day": _num(row[11]),
-            "transfer_vorhalte_br_day": _num(row[12]),
-            "transfer_rdrg_br_day": _num(row[13]),
+            "ugvd_vorhalte_br_day": _num(row[8]) if len(row) > 8 else None,
+            "ugvd_rdrg_br_day": _num(row[9]) if len(row) > 9 else None,
+            "ogvd_vorhalte_br_day": _num(row[10]) if len(row) > 10 else None,
+            "ogvd_rdrg_br_day": _num(row[11]) if len(row) > 11 else None,
+            "transfer_vorhalte_br_day": _num(row[12]) if len(row) > 12 else None,
+            "transfer_rdrg_br_day": _num(row[13]) if len(row) > 13 else None,
         }
     return entries
 
@@ -132,10 +180,10 @@ def _delta(total: float | None, part_a: float | None, part_b: float | None) -> f
     return (part_a or 0.0) + (part_b or 0.0) - (total or 0.0)
 
 
-def build_catalog(full_path: Path, split_path: Path) -> tuple[list[dict], dict]:
-    """Join both workbooks. Returns the joined rows and an integrity report."""
-    full = read_full_catalog(full_path)
-    split = read_split_catalog(split_path)
+def build_catalog(full_path: Path, split_path: Path, department: str = "HA") -> tuple[list[dict], dict]:
+    """Join both workbooks for HA (Hauptabteilungen) or BA (Belegabteilungen)."""
+    full = read_full_catalog(full_path, department=department)
+    split = read_split_catalog(split_path, department=department)
     rows = []
     worst = {"inlier": 0.0, "ugvd_day": 0.0, "ogvd_day": 0.0, "transfer_day": 0.0}
     violations = []
@@ -251,10 +299,11 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vektor-catalog", description=__doc__.splitlines()[0])
     parser.add_argument("--full", type=Path, required=True, help="Fallpauschalenkatalog 2027 (.xlsx)")
     parser.add_argument("--split", type=Path, required=True, help="Zerlegter Fallpauschalenkatalog 2027 (.xlsx)")
+    parser.add_argument("--department", choices=["HA", "BA"], default="HA", help="HA (Hauptabteilungen) or BA (Belegabteilungen)")
     parser.add_argument("--out", type=Path, required=True, help="output CSV")
     args = parser.parse_args(argv)
 
-    rows, report = build_catalog(args.full, args.split)
+    rows, report = build_catalog(args.full, args.split, department=args.department)
     write_catalog_csv(rows, args.out)
     print(f"{report['drgs_joined']} DRGs written to {args.out}")
     print(f"only in full catalog: {len(report['only_in_full'])}, only in split catalog: {len(report['only_in_split'])}")
