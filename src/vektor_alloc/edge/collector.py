@@ -137,15 +137,38 @@ def _suppression(table: str, group_cols: list[str], order_cols: list[str], k: in
         )"""
 
 
+def _catalog_select(catalog_csv: Path) -> str:
+    """The cleaned InEK catalog as the typed table the weight SQL expects (alias k)."""
+    return f"""
+        SELECT drg_code,
+            CAST(vorhalte_br AS DOUBLE) AS vbr,
+            CAST(rdrg_br AS DOUBLE) AS rdrg,
+            TRY_CAST(mvwd AS DOUBLE) AS mvwd,
+            TRY_CAST(ugvd_first_day AS INTEGER) AS ugvd_first,
+            COALESCE(TRY_CAST(ugvd_vorhalte_br_day AS DOUBLE), 0) AS ugvd_vbr,
+            COALESCE(TRY_CAST(ugvd_rdrg_br_day AS DOUBLE), 0) AS ugvd_rdrg,
+            TRY_CAST(ogvd_first_day AS INTEGER) AS ogvd_first,
+            COALESCE(TRY_CAST(ogvd_vorhalte_br_day AS DOUBLE), 0) AS ogvd_vbr,
+            COALESCE(TRY_CAST(ogvd_rdrg_br_day AS DOUBLE), 0) AS ogvd_rdrg,
+            TRY_CAST(transfer_vorhalte_br_day AS DOUBLE) AS tr_vbr,
+            TRY_CAST(transfer_rdrg_br_day AS DOUBLE) AS tr_rdrg,
+            COALESCE(LOWER(is_transfer_drg) = 'true', FALSE) AS is_transfer_drg
+        FROM read_csv({_q(Path(catalog_csv).as_posix())}, delim=',', header=true, all_varchar=true)
+        WHERE vorhalte_br IS NOT NULL AND vorhalte_br <> ''"""
+
+
 def _effective_weight_sql(part: str) -> str:
-    """Effective weight per case; mirrors vektor_alloc.catalog.effective_weights."""
+    """Effective weight per case (FPV 2027 day counting); mirrors vektor_alloc.catalog.effective_weights.
+
+    Transferred cases get the transfer deduction (§ 3) instead of the short-stay deduction, except for
+    Verlegungs-Fallpauschalen, which get the short-stay deduction (§ 1 Abs. 1 Satz 3, Abs. 3 Satz 2).
+    """
     return f"""CASE WHEN k.drg_code IS NULL OR c.care_setting <> 'INPATIENT' THEN NULL ELSE
             k.{part}
             + CASE WHEN k.ogvd_first IS NOT NULL AND c.los >= k.ogvd_first
                    THEN (c.los - k.ogvd_first + 1) * k.ogvd_{part} ELSE 0 END
-            - CASE WHEN c.is_transfer THEN
-                     CASE WHEN NOT k.is_transfer_drg AND k.tr_{part} IS NOT NULL AND k.mvwd IS NOT NULL
-                               AND c.los < FLOOR(k.mvwd + 0.5)
+            - CASE WHEN c.is_transfer AND NOT k.is_transfer_drg THEN
+                     CASE WHEN k.tr_{part} IS NOT NULL AND k.mvwd IS NOT NULL AND c.los < FLOOR(k.mvwd + 0.5)
                           THEN (FLOOR(k.mvwd + 0.5) - c.los) * k.tr_{part} ELSE 0 END
                    ELSE CASE WHEN k.ugvd_first IS NOT NULL AND c.los <= k.ugvd_first
                              THEN (k.ugvd_first - c.los + 1) * k.ugvd_{part} ELSE 0 END
@@ -260,24 +283,7 @@ def _stage_cases(con, mapping: dict, fall_csv: Path, grouping_csv: Path | None, 
 
     catalog_info = None
     if catalog_csv is not None:
-        con.execute(f"""
-            CREATE TEMP TABLE catalog AS
-            SELECT drg_code,
-                CAST(vorhalte_br AS DOUBLE) AS vbr,
-                CAST(rdrg_br AS DOUBLE) AS rdrg,
-                TRY_CAST(mvwd AS DOUBLE) AS mvwd,
-                TRY_CAST(ugvd_first_day AS INTEGER) AS ugvd_first,
-                COALESCE(TRY_CAST(ugvd_vorhalte_br_day AS DOUBLE), 0) AS ugvd_vbr,
-                COALESCE(TRY_CAST(ugvd_rdrg_br_day AS DOUBLE), 0) AS ugvd_rdrg,
-                TRY_CAST(ogvd_first_day AS INTEGER) AS ogvd_first,
-                COALESCE(TRY_CAST(ogvd_vorhalte_br_day AS DOUBLE), 0) AS ogvd_vbr,
-                COALESCE(TRY_CAST(ogvd_rdrg_br_day AS DOUBLE), 0) AS ogvd_rdrg,
-                TRY_CAST(transfer_vorhalte_br_day AS DOUBLE) AS tr_vbr,
-                TRY_CAST(transfer_rdrg_br_day AS DOUBLE) AS tr_rdrg,
-                COALESCE(LOWER(is_transfer_drg) = 'true', FALSE) AS is_transfer_drg
-            FROM read_csv({_q(catalog_csv.as_posix())}, delim=',', header=true, all_varchar=true)
-            WHERE vorhalte_br IS NOT NULL AND vorhalte_br <> ''
-        """)
+        con.execute(f"CREATE TEMP TABLE catalog AS {_catalog_select(catalog_csv)}")
         con.execute(f"""
             CREATE TEMP TABLE case_weights AS
             SELECT c.site_id, c.dis_date, c.care_setting, c.service_group_code, c.drg_code, c.los,

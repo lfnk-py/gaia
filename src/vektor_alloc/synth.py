@@ -125,7 +125,7 @@ FIXTURE_CATALOG = {e["drg_code"]: e for e in [
     _fixture_entry("I47C", 1.900, 0.28, 8.1, 3, 0.350, 17, 0.060, 0.090),
     _fixture_entry("I44C", 1.750, 0.29, 7.4, 2, 0.330, 15, 0.058, 0.085),
     _fixture_entry("B70F", 0.980, 0.42, 6.3, 2, 0.260, 14, 0.062, 0.090),
-    _fixture_entry("B70I", 0.420, 0.45, 1.0, None, None, None, None, None, transfer_drg=True),
+    _fixture_entry("B70I", 0.420, 0.45, 2.4, 1, 0.120, 6, 0.050, 0.090, transfer_drg=True),
     _fixture_entry("A13H", 4.200, 0.30, 15.5, 4, 0.500, 30, 0.110, 0.150),
 ]}
 
@@ -141,15 +141,44 @@ def _lg_pools(catalog: dict, lgs: list[str], rng: np.random.Generator) -> dict[s
     return pools
 
 
+def _pool_weights(codes: list[str], stats: pd.DataFrame | None) -> np.ndarray:
+    """DRG frequencies within an LG pool: national case numbers if given, else a Zipf curve."""
+    if stats is not None:
+        counts = np.array([float(stats["cases"].get(code, 0.0)) for code in codes])
+        if counts.sum() > 0:
+            return counts / counts.sum()
+    zipf = 1.0 / np.arange(1, len(codes) + 1) ** 1.1
+    return zipf / zipf.sum()
+
+
+def _draw_los(rng: np.random.Generator, entry: dict, stats: pd.DataFrame | None, drg: str) -> int:
+    """Length of stay: a gamma fitted to the national mean and SD of the DRG, else around the catalog mean."""
+    if stats is not None and drg in stats.index:
+        mean, sd = stats.at[drg, "mean_los"], stats.at[drg, "sd_los"]
+        if pd.notna(mean) and mean > 0:
+            if pd.isna(sd) or sd <= 0:
+                return max(1, int(round(mean)))
+            return max(1, int(round(rng.gamma((mean / sd) ** 2, sd * sd / mean))))
+    mvwd = entry.get("mvwd") or 4.0
+    return max(1, int(round(rng.gamma(2.0, mvwd / 2.0))))
+
+
 def group_cases(
     catalog: dict,
     sites: list[SiteProfile],
     year: int = 2025,
     seed: int = 7,
     inject_invalid: bool = True,
+    drg_stats: pd.DataFrame | None = None,
 ) -> tuple[list[list[str]], list[list[str]], pd.DataFrame]:
-    """Return (fall rows, grouping rows, truth table) for the client group's sites."""
+    """Return (fall rows, grouping rows, truth table) for the client group's sites.
+
+    drg_stats (drg_code, cases, mean_los, sd_los), e.g. from an InEK DatenBrowser export, sets the
+    DRG mix within each LG and the length of stay per DRG. Without it, a Zipf curve and the catalog's
+    mean length of stay are used.
+    """
     rng = np.random.default_rng(seed)
+    stats = None if drg_stats is None else drg_stats.drop_duplicates("drg_code").set_index("drg_code")
     pools = _lg_pools(catalog, sorted({lg for s in sites for lg in s.lg_cases}), rng)
     start = date(year, 1, 1)
     days_in_year = (date(year + 1, 1, 1) - start).days
@@ -161,8 +190,7 @@ def group_cases(
     for s_idx, site in enumerate(sites, start=1):
         for lg, n in site.lg_cases.items():
             codes = pools[lg]
-            weights = 1.0 / np.arange(1, len(codes) + 1) ** 1.1
-            drg_idx = rng.choice(len(codes), size=n, p=weights / weights.sum())
+            drg_idx = rng.choice(len(codes), size=n, p=_pool_weights(codes, stats))
             area = np.full(n, "DRG", dtype=object)
             if lg in HYBRID_ELIGIBLE_LGS:
                 area[rng.random(n) < 0.06] = "HYB"
@@ -176,8 +204,7 @@ def group_cases(
             for i in range(n):
                 seq += 1
                 drg = codes[drg_idx[i]]
-                mvwd = catalog[drg].get("mvwd") or 4.0
-                los = 1 if area[i] == "HYB" else max(1, int(round(rng.gamma(2.0, mvwd / 2.0))))
+                los = 1 if area[i] == "HYB" else _draw_los(rng, catalog[drg], stats, drg)
                 dis = start + timedelta(days=int(dis_offsets[i]))
                 same_day = los == 1 and rng.random() < 0.3
                 adm = dis if same_day else dis - timedelta(days=los)
@@ -256,6 +283,35 @@ def group_cases(
             fall_rows.append([row.get(column, "") for column in FALL_HEADER])
 
     return fall_rows, grouping_rows, pd.DataFrame(truth)
+
+
+def stay_profile(truth: pd.DataFrame, catalog: dict, drg_stats: pd.DataFrame | None = None) -> dict:
+    """Length-of-stay profile of the synthetic inpatient cases, to compare with InEK's figures.
+
+    Short stays (InEK: Kurzlieger) reach at most the catalog's first day with deduction; long stays
+    (Langlieger) at least the first day with supplement. With drg_stats, the national mean length of
+    stay of the same DRGs, weighted by the synthetic mix, is added for comparison.
+    """
+    rows = truth[(truth["billing_area"] == "DRG") & truth["drg_code"].isin(list(catalog))]
+    first_deduction = pd.to_numeric(rows["drg_code"].map(lambda c: catalog[c]["ugvd_first_day"]))
+    first_supplement = pd.to_numeric(rows["drg_code"].map(lambda c: catalog[c]["ogvd_first_day"]))
+    short = first_deduction.notna() & (rows["los"] <= first_deduction.fillna(-1))
+    long = ~short & first_supplement.notna() & (rows["los"] >= first_supplement.fillna(np.inf))
+    profile = {
+        "cases": int(len(rows)),
+        "mean_los": float(rows["los"].mean()),
+        "Kurzlieger": float(short.mean()),
+        "Normallieger": float(1.0 - short.mean() - long.mean()),
+        "Langlieger": float(long.mean()),
+    }
+    if drg_stats is not None:
+        national = drg_stats.drop_duplicates("drg_code").set_index("drg_code")["mean_los"].dropna()
+        mix = rows["drg_code"].value_counts()
+        known = mix.index.intersection(national.index)
+        profile["national_mean_los_same_mix"] = (
+            float((national[known] * mix[known]).sum() / mix[known].sum()) if len(known) else None)
+        profile["cases_with_national_figures"] = float(mix[known].sum() / mix.sum()) if len(mix) else None
+    return profile
 
 
 def write_rows(path: Path, header: list[str], rows: list[list]) -> Path:

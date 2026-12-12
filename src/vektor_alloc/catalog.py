@@ -8,13 +8,21 @@ Two InEK workbooks are joined on the DRG code (sheet 'Hauptabteilungen' in both)
 
 The effective weight of a case follows InEK's concept of 28.09.2026: inlier weight plus
 deductions for short stays or transfers, or supplements for long stays. Day counting follows
-the FPV rules:
+the Fallpauschalenvereinbarung 2027 (FPV 2027 of 24.11.2026):
 
-* short stay (not transferred): deduction days = first day with deduction - LOS + 1
-* long stay: supplement days = LOS - first day with supplement + 1
-* transfer (in with Aufnahmeanlass 'V' or out with Entlassungsgrund 06x), unless the DRG is a
-  Verlegungsfallpauschale: deduction days = round_half_up(mean LOS) - LOS, if positive.
-  Transferred cases get the transfer deduction instead of the short-stay deduction.
+* long stay (§ 1 Abs. 2): supplement days = LOS + 1 - first day with supplement
+* transfer (§ 3 Abs. 1 and 2; in with Aufnahmeanlass 'V', out with Entlassungsgrund 06x):
+  deduction days = round_half_up(mean LOS) - LOS, if positive. It replaces the short-stay rule,
+  which § 1 Abs. 3 Satz 1 limits to patients who were not transferred.
+* Verlegungs-Fallpauschalen get no transfer deduction (§ 1 Abs. 1 Satz 3) but the short-stay
+  rule (§ 1 Abs. 1 Satz 3 and Abs. 3 Satz 2), transferred or not.
+* short stay (§ 1 Abs. 3): deduction days = first day with deduction + 1 - LOS
+* a transfer-in after a stay of at most 24 hours in the other hospital (Aufnahmeanlass 'A')
+  carries no transfer deduction; the short-stay rule applies (§ 3 Abs. 2 Satz 2). The mapping
+  therefore counts only 'V' as a transfer-in.
+
+Not covered: the exemption for transfers to certified weaning units (§ 3 Abs. 6), and leave
+days, which § 1 Abs. 7 excludes from the length of stay.
 
 Belegabteilungen weights are not imported yet: v0.1 values every case with Hauptabteilung weights.
 """
@@ -215,13 +223,13 @@ def effective_weights(entry: dict, los: int, transfer: bool) -> tuple[float, flo
         weight = entry[part]
         if entry["ogvd_first_day"] is not None and los >= entry["ogvd_first_day"]:
             weight += (los - entry["ogvd_first_day"] + 1) * (entry[f"ogvd_{part}_day"] or 0.0)
-        if transfer:
+        if transfer and not entry["is_transfer_drg"]:  # § 3: transfer deduction instead of short stay
             per_day = entry[f"transfer_{part}_day"]
-            if not entry["is_transfer_drg"] and per_day is not None and entry["mvwd"] is not None:
+            if per_day is not None and entry["mvwd"] is not None:
                 target = round_half_up(entry["mvwd"])
                 if los < target:
                     weight -= (target - los) * per_day
-        elif entry["ugvd_first_day"] is not None and los <= entry["ugvd_first_day"]:
+        elif entry["ugvd_first_day"] is not None and los <= entry["ugvd_first_day"]:  # § 1 Abs. 3
             weight -= (entry["ugvd_first_day"] - los + 1) * (entry[f"ugvd_{part}_day"] or 0.0)
         result.append(weight)
     return result[0], result[1]

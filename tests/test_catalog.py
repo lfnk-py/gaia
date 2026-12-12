@@ -31,8 +31,11 @@ def test_rdrg_part_uses_its_own_day_values():
     assert effective_weights(ENTRY, 1, False)[1] == pytest.approx(2.0 - 3 * 0.2)
 
 
-def test_transfer_drg_has_no_transfer_deduction():
-    assert effective_weights({**ENTRY, "is_transfer_drg": True}, 1, True)[0] == pytest.approx(1.0)
+def test_transfer_drg_gets_the_short_stay_rule_not_the_transfer_deduction():
+    # FPV 2027 § 1 Abs. 1 Satz 3 and Abs. 3 Satz 2: no § 3 deduction, but the short-stay rule applies.
+    entry = {**ENTRY, "is_transfer_drg": True}
+    assert effective_weights(entry, 1, True)[0] == pytest.approx(1.0 - 3 * 0.1)
+    assert effective_weights(entry, 4, True)[0] == pytest.approx(1.0)  # below mean LOS, still no deduction
 
 
 def test_round_half_up():
@@ -51,6 +54,9 @@ def test_real_inek_catalog_split_is_exact():
     a01a = next(r for r in rows if r["drg_code"] == "A01A")
     assert (a01a["br_ha"], a01a["vorhalte_br"], a01a["rdrg_br"]) == (25.78, 6.9332, 18.8468)
     assert (a01a["mvwd"], a01a["ugvd_first_day"], a01a["ogvd_first_day"]) == (53.1, 17, 71)
+    # A01A is a Verlegungs-Fallpauschale: transferred out on day 1 it loses 17 short-stay days.
+    assert a01a["is_transfer_drg"]
+    assert effective_weights(a01a, 1, True)[0] == pytest.approx(6.9332 - 17 * 0.2924)
     negative = [
         (row["drg_code"], transfer)
         for row in rows

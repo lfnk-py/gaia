@@ -6,7 +6,10 @@ import pytest
 
 from vektor_alloc import synth
 from vektor_alloc.catalog import effective_weights
-from vektor_alloc.edge.collector import OUTPUT_COLUMNS, PrivacyCheckError, load_mapping, run_collector, sha256_file
+from vektor_alloc.edge.collector import (
+    OUTPUT_COLUMNS, PrivacyCheckError, _catalog_select, _effective_weight_sql, load_mapping, run_collector,
+    sha256_file,
+)
 
 K = 5
 LG_KEYS = ["site_id", "data_year", "service_group_code", "care_setting"]
@@ -90,6 +93,23 @@ def test_vorhalte_sums_match_the_reference_implementation(edge_run, hospital_fil
     common = got.index.intersection(expected.index)
     assert len(common) >= 5
     assert np.allclose(got[common], expected[common], atol=1e-3)
+
+
+def test_weight_sql_matches_the_reference_on_every_branch(fixture_catalog_csv):
+    """Every fixture DRG at stays of 1 to 40 days, transferred or not, in SQL and in Python."""
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE catalog AS {_catalog_select(fixture_catalog_csv)}")
+    con.execute("CREATE TABLE cases (drg_code VARCHAR, los BIGINT, is_transfer BOOLEAN, care_setting VARCHAR)")
+    combos = [(drg, los, transfer) for drg in synth.FIXTURE_CATALOG for los in range(1, 41) for transfer in (False, True)]
+    con.executemany("INSERT INTO cases VALUES (?, ?, ?, 'INPATIENT')", combos)
+    rows = con.execute(f"""
+        SELECT c.drg_code, c.los, c.is_transfer, {_effective_weight_sql('vbr')}, {_effective_weight_sql('rdrg')}
+        FROM cases c JOIN catalog k ON k.drg_code = c.drg_code
+    """).fetchall()
+    assert len(rows) == len(combos)
+    for drg, los, transfer, vbr, rdrg in rows:
+        expected = effective_weights(synth.FIXTURE_CATALOG[drg], los, transfer)
+        assert (vbr, rdrg) == pytest.approx(expected), (drg, los, transfer)
 
 
 def test_invalid_and_out_of_scope_rows_are_counted_not_exported(edge_run):

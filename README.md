@@ -41,7 +41,8 @@ vektor-edge --fall Fall.csv --grouping grouping.csv --catalog data\catalog\aG-DR
 | `src/vektor_alloc/sql/schema.sql` | Canonical DuckDB schema: core tables plus the German cartridge (`ref_*`). |
 | `src/vektor_alloc/warehouse.py` | Loaders and the queries that feed the engines. |
 | `src/vektor_alloc/synth.py` | Synthetic § 21 files, competitors and invoices. Site and IK numbers start with 99. |
-| `tests/` | 62 tests: InEK's worked example, a check of the real catalog, optimiser cases computed by hand, Anlage 1 values checked against the statute text, and the export manifest's protection of patient counts. |
+| `src/vektor_alloc/datenbrowser.py` | Reads InEK DatenBrowser exports: DRG frequencies, mean and SD of the stay, and the shares of short and long stays. The demo uses the national full-year export to calibrate its synthetic case mix. |
+| `tests/` | 67 tests: InEK's worked example, a check of the real catalog, optimiser cases computed by hand, Anlage 1 values checked against the statute text, and the export manifest's protection of patient counts. |
 
 ## What the source documents changed against the first draft
 
@@ -55,7 +56,7 @@ Checked against the InEK files in `../hospitaldata`: the § 37 concept of 28.09.
 | Convergence 0.66 / 0.33 | Confirmed (§ 6b KHEntgG). 2026–27 budget-neutral; money moves from 2028; first binding notice by 10.12.2027. | `convergence_path()` |
 | Quarterly 5 % trigger | Only on request, from 2028. A surcharge applies if Q1–Q3 Vorhalte revenue is expected to trail ¼ of the budget by 5 % or more; the annual settlement evens out in full. A liquidity issue, not a P&L one. | Not modelled. `fact_site_quarter` holds the data for it. |
 | FALL has `DRG`, `Behandlungsart`; ICU = `Beatmungsstunden` | FALL has no DRG column (the billed DRG is in Datei Entgelte, § 301 key). The care setting is `Entgeltbereich` (DRG/HYB/BW*/BG*/PSY/PIA/AOP). ICU is `Verweildauer-Intensiv` in days with a decimal comma. `Leistungsgruppe` is per case (LG001–LG065, LG999). | Real field names; DRG from the hospital's own 2027 grouper export. InEK regroups the basis year with aG-DRG 2027, so this is the right source. |
-| Monthly site × LG × DRG cube with k = 5 | On 50,620 synthetic cases, 61 % of cells and 18 % of cases would be suppressed at that grain. At year × LG it is 0.01 % of cases. | Annual LG cube, annual DRG detail with an `*OTHER*` roll-up, quarterly site totals. Secondary suppression throughout. |
+| Monthly site × LG × DRG cube with k = 5 | On 50,620 synthetic cases with the national DRG mix, 57 % of cells and 12 % of cases would be suppressed at that grain. At year × LG it is 0.02 % of cases. | Annual LG cube, annual DRG detail with an `*OTHER*` roll-up, quarterly site totals. Secondary suppression throughout. |
 | 61 LGs | Confirmed: LG001–LG065, with LG003, LG016, LG047 and LG065 "nicht belegt". | `data/lg_catalog_2026_2027.csv` |
 | Staffing minimums and co-location rules | Per Anlage 1 zu § 135e SGB V (BGBl. 2026 I Nr. 228), almost every LG needs Intensivmedizin on site. Most need three specialists; the range is 3 to 9. Four LGs defer to G-BA directives instead. | `anlage1.py` parses the table; the optimiser enforces the on-site requirements. |
 
@@ -93,7 +94,11 @@ These are enforced in code; the run stops before writing if one fails.
 
 Assumptions to revisit:
 - **Recalculation:** Vorhalte-CMI stays fixed at a recalculation; only the case number moves.
-- **Transfers:** a transfer-in after more than 24 hours (Aufnahmeanlass V) or a transfer-out (Entlassungsgrund 06x) gets the transfer deduction instead of the short-stay deduction, and a Verlegungsfallpauschale gets neither. A transfer-in after at most 24 hours (A) is treated as not transferred, so the short-stay rule applies (§ 3 Abs. 2 Satz 2 FPV as read here). Check this against the FPV 2027 text.
+- **Transfers (checked against the FPV 2027 of 24.11.2026):**
+  - A transfer-in after more than 24 hours (Aufnahmeanlass V) or a transfer-out (Entlassungsgrund 06x) gets the transfer deduction (§ 3) instead of the short-stay deduction. § 1 Abs. 3 Satz 1 limits the short-stay deduction to patients who were not transferred.
+  - Verlegungs-Fallpauschalen get no transfer deduction but do get the short-stay deduction (§ 1 Abs. 1 Satz 3, Abs. 3 Satz 2). 104 of the catalog's 119 Verlegungs-Fallpauschalen have a short-stay threshold.
+  - A transfer-in after at most 24 hours (A) counts as not transferred, so the short-stay rule applies (§ 3 Abs. 2 Satz 2).
+  - Not covered: the exemption for transfers to certified weaning units (§ 3 Abs. 6), and leave days, which § 1 Abs. 7 excludes from the length of stay.
 - **2027 baseline:** proxied by the group's own effective Vorhalte-BR × base rate.
 - **Weights:** Belegabteilung weights are not imported (Hauptabteilung weights are used for every case).
 - **Exclusions:** Hybrid-DRG candidates are not excluded from the basis year.
@@ -132,9 +137,9 @@ Assumptions to revisit:
 - scenarios with a new rival valued at the Land-average case mix, which shifts when the group's own mix changes;
 - moves between Länder.
 
-In the demo the gap is 0.01 %.
+In the demo the gap is under 0.01 %.
 
-**Closure frontier.** `closure_frontier()` re-solves for each cap on closures, so the largest gains show first. In the demo, 3 of 13 closures capture about 40 % of the value and 7 capture about 77 %.
+**Closure frontier.** `closure_frontier()` re-solves for each cap on closures, so the largest gains show first. In the demo, 3 of 15 closures capture about a third of the value and 7 capture about two thirds.
 
 **Why the growth cap matters.** Fixed costs here do not rise with volume. Without `max_growth`, a hub would absorb any number of cases that fits its beds. The demo uses 50 %.
 
@@ -144,7 +149,21 @@ In the demo the gap is 0.01 %.
 - The 20 % rule delaying small changes.
 - The 2028–2029 phase-in: apply `engine_f.convergence_path` to the result.
 
-In the demo, specialist minimums and on-site requirements come from Anlage 1. Productivity, costs, distances, the growth cap and the site overhead are illustrative (`synth.LG_ECONOMICS_ILLUSTRATIVE`). The overhead is set so that sites start at a 1–5 % EBITDA margin, as German hospital groups do. The plan demonstrates the mechanics; it is not advice.
+In the demo, specialist minimums and on-site requirements come from Anlage 1. Productivity, costs, distances, the growth cap and the site overhead are illustrative (`synth.LG_ECONOMICS_ILLUSTRATIVE`). The overhead is set so that sites start at a 1–5 % EBITDA margin, as German hospital groups do.
+
+Since the calibration, revenue per case is realistic, so small units carry their fixed costs (0.3–1.5 M€ a unit) at a clear loss. The plan's gain is therefore large: about +9.5 M€, or 4.5 percentage points of margin, which is probably on the high side. Real fixed costs come from the group's cost accounting. The plan demonstrates the mechanics; it is not advice.
+
+## Demo calibration
+
+If `../hospitaldata` holds an InEK DatenBrowser export of the basis year's regular delivery (`Daten_*.xlsx`, "Datenlieferung DRG 2025 …"), the demo uses it:
+- **DRG mix:** within each Leistungsgruppe, synthetic cases follow the national case numbers per DRG.
+- **Length of stay:** drawn per DRG from a gamma distribution with the national mean and standard deviation.
+
+With the national 2025 export (16.5 million cases), the synthetic mean stay matches the national mean at the same DRG mix: 6.29 against 6.25 days. Revenue per case is about 4,470 €, close to a case-mix index of 1.0; before the calibration it was about 7,600 €.
+
+Short and long stays come out at 19 % and 9 %, against 17.5 % and 6 % across all German cases. The gap is partly the group's narrower DRG mix and partly the gamma distribution's tail. The report prints this comparison every run.
+
+`datenbrowser.read_export()` also reads filtered exports (by Land, for example). That is the starting point for sizing a real market.
 
 ## Anlage 1 zu § 135e SGB V
 

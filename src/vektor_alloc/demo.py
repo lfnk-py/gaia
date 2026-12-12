@@ -16,7 +16,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from vektor_alloc import anlage1, consolidation, engine_f, engine_p, synth, warehouse
+from vektor_alloc import anlage1, consolidation, datenbrowser, engine_f, engine_p, synth, warehouse
 from vektor_alloc.catalog import build_catalog, find_inek_workbooks, load_catalog_csv, write_catalog_csv
 from vektor_alloc.edge.collector import run_collector
 
@@ -48,9 +48,8 @@ def _table(frame: pd.DataFrame, columns: dict[str, str], formats: dict | None = 
     return "\n".join(lines)
 
 
-def _prepare_catalog(inek_dir: Path | None, workdir: Path) -> tuple[Path, str]:
+def _prepare_catalog(folder: Path, workdir: Path) -> tuple[Path, str]:
     target = workdir / "catalog" / "aG-DRG_2027_HA.csv"
-    folder = inek_dir or PROJECT_ROOT.parent / "hospitaldata"
     full, split = find_inek_workbooks(folder) if folder.exists() else (None, None)
     if full and split:
         rows, report = build_catalog(full, split)
@@ -62,12 +61,18 @@ def _prepare_catalog(inek_dir: Path | None, workdir: Path) -> tuple[Path, str]:
 
 def run(workdir: Path, inek_dir: Path | None = None) -> dict:
     workdir.mkdir(parents=True, exist_ok=True)
-    catalog_csv, catalog_source = _prepare_catalog(inek_dir, workdir)
+    inek_folder = inek_dir or PROJECT_ROOT.parent / "hospitaldata"
+    catalog_csv, catalog_source = _prepare_catalog(inek_folder, workdir)
     catalog = load_catalog_csv(catalog_csv)
 
-    # 1. Hospital side: a § 21 Datei Fall and a grouper export for five synthetic sites.
+    # 1. Hospital side: a § 21 Datei Fall and a grouper export for five synthetic sites. With InEK's
+    #    national DatenBrowser export for the basis year, the DRG mix and lengths of stay follow it.
+    export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR) if inek_folder.exists() else None
+    drg_stats = export.drg if export is not None else None
     hospital = workdir / "hospital_side"
-    fall_rows, grouping_rows, _ = synth.group_cases(catalog, synth.DEMO_GROUP, year=BASIS_YEAR)
+    fall_rows, grouping_rows, truth = synth.group_cases(catalog, synth.DEMO_GROUP, year=BASIS_YEAR,
+                                                        drg_stats=drg_stats)
+    calibration = {"export": export, "profile": synth.stay_profile(truth, catalog, drg_stats)}
     synth.write_rows(hospital / "Fall.csv", synth.FALL_HEADER, fall_rows)
     synth.write_rows(hospital / "grouping.csv", synth.GROUPING_HEADER, grouping_rows)
 
@@ -151,6 +156,7 @@ def run(workdir: Path, inek_dir: Path | None = None) -> dict:
 
     results = {
         "catalog_source": catalog_source,
+        "calibration": calibration,
         "manifest": collector_run.manifest,
         "local_audit": collector_run.local_audit,
         "per_site": per_site,
@@ -171,6 +177,36 @@ def run(workdir: Path, inek_dir: Path | None = None) -> dict:
     }
     (workdir / "report.md").write_text(render_report(results), encoding="utf-8")
     return results
+
+
+def _calibration_section(calibration: dict) -> list[str]:
+    export, profile = calibration["export"], calibration["profile"]
+    if export is None:
+        return [f"Not calibrated: no InEK DatenBrowser export for {BASIS_YEAR} next to the catalogs, so the "
+                "DRG mix follows a Zipf curve and stays scatter around the catalog's mean length of stay.", ""]
+    delivery = "; ".join(s.split(": ", 1)[-1] for s in export.selection)
+    shares = export.stay_classes
+    rows = pd.DataFrame([
+        {"measure": "Mean length of stay (days)", "national": f"{export.mean_los:.2f}",
+         "synthetic": f"{profile['mean_los']:.2f}"},
+        *[{"measure": f"{label} ({name})", "national": f"{shares.get(name, float('nan')):.1%}",
+           "synthetic": f"{profile[name]:.1%}"}
+          for label, name in (("Short stays", "Kurzlieger"), ("Normal stays", "Normallieger"),
+                              ("Long stays", "Langlieger"))],
+    ])
+    return [
+        f"Calibrated to the InEK DatenBrowser export `{export.path.name}` ({delivery}; {export.cases:,.0f} cases "
+        "in Germany). Within each Leistungsgruppe the DRG mix follows the national case numbers. Each DRG's "
+        "length of stay is drawn from a gamma distribution with the national mean and standard deviation.",
+        "",
+        _table(rows, {"measure": "", "national": "All German cases", "synthetic": "Synthetic group"}),
+        "",
+        "The national column covers every DRG; the synthetic one covers the group's mix only. At that mix the "
+        f"national mean length of stay is {profile['national_mean_los_same_mix']:.2f} days, against "
+        f"{profile['mean_los']:.2f} in the synthetic data. National figures exist for the DRGs of "
+        f"{profile['cases_with_national_figures']:.1%} of the synthetic cases.",
+        "",
+    ]
 
 
 def _plan_section(plan: consolidation.Result, frontier: pd.DataFrame, gaps: pd.DataFrame) -> list[str]:
@@ -260,6 +296,7 @@ def render_report(r: dict) -> str:
         f"Weights: {r['catalog_source']}. Hospitals, cases, competitors, Land pots, the base rate "
         f"({_eur(LBFW_ILLUSTRATIVE)}) and invoices are synthetic. Land code `{LAND}` is not a real state.",
         "",
+        *_calibration_section(r["calibration"]),
         "## 1. Edge collector",
         "",
         f"Read {acc['rows_read']:,} case rows; aggregated {acc['rows_aggregated']:,}; rejected "
