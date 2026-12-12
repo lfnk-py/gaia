@@ -26,11 +26,14 @@ CREATE TABLE IF NOT EXISTS dim_site (
     group_id        VARCHAR NOT NULL,      -- client group (tenant) or operator of an external site
     is_client       BOOLEAN NOT NULL,      -- TRUE: site of the client group, data from the edge collector
     region_code     VARCHAR NOT NULL,      -- ISO 3166-2, e.g. DE-NI
-    beds_general    INTEGER,
-    beds_icu        INTEGER,
-    emergency_tier  VARCHAR,               -- G-BA Notfallstufe
-    data_source     VARCHAR NOT NULL,      -- EDGE_S21 | INEK_PUBLICATION | GBA_QB | SYNTHETIC
-    valid_from      DATE NOT NULL
+    beds_general        INTEGER,
+    beds_icu            INTEGER,
+    emergency_tier      VARCHAR,           -- G-BA Notfallstufe
+    icu_tier            VARCHAR,           -- None | Basis | Komplex | Hochkomplex (Anlage 1 LG064)
+    or_minutes_capacity BIGINT,            -- annual site OR-minute ceiling
+    site_overhead_eur   DOUBLE,            -- annual site-level fixed overhead (KAG 7+8 / central admin)
+    data_source         VARCHAR NOT NULL,  -- EDGE_S21 | INEK_PUBLICATION | GBA_QB | SYNTHETIC
+    valid_from          DATE NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS fact_site_service_year (
@@ -192,4 +195,25 @@ CREATE TABLE IF NOT EXISTS ref_land_base_rate (
     lbfw_eur  DOUBLE NOT NULL,
     source    VARCHAR NOT NULL,
     PRIMARY KEY (land, year)
+);
+
+-- InEK aG-DRG-Report-Browser norm costs per DRG (ex-Pflegebudget: KAG 2 bedside nursing excluded).
+CREATE TABLE IF NOT EXISTS ref_drg_cost_norm (
+    matrix_version      VARCHAR NOT NULL,  -- e.g. 'aG-DRG-Report-Browser 2026 (Kosten 2024)'
+    drg_code            VARCHAR NOT NULL,
+    kag_1               DOUBLE,            -- Ärztlicher Dienst
+    kag_3               DOUBLE,            -- Med.-techn. Dienst / Funktionsdienst
+    kag_4a              DOUBLE,            -- Arzneimittel
+    kag_4b              DOUBLE,            -- Arzneimittel Einzelkosten
+    kag_5               DOUBLE,            -- Implantate / Transplantate
+    kag_6a              DOUBLE,            -- Übriger med. Bedarf
+    kag_6b              DOUBLE,            -- Übriger med. Bedarf Einzelkosten
+    kag_6c              DOUBLE,            -- Med. Fremdleistungen
+    kag_7               DOUBLE,            -- Med. Infrastruktur
+    kag_8               DOUBLE,            -- Nicht-med. Infrastruktur
+    kst_op_eur          DOUBLE,            -- Kostenstelle 4 (OP-Bereich), proxy for OR load
+    var_material_eur    DOUBLE,            -- sum(kag_4a..kag_6c)
+    infra_eur           DOUBLE,            -- kag_7 + kag_8
+    norm_ex_pflege_eur  DOUBLE,            -- kag_1 + kag_3 + var_material_eur + infra_eur
+    PRIMARY KEY (matrix_version, drg_code)
 );

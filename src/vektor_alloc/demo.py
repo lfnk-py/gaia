@@ -24,7 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LAND = "DE-SYN"          # synthetic Land: these numbers must never be read as a real state
 TARGET_YEAR = 2027
 BASIS_YEAR = 2025
-LBFW_ILLUSTRATIVE = 4500.0  # EUR; replace with the actual Landesbasisfallwert
+LBFW_ILLUSTRATIVE = 4570.64  # EUR (2027 Bundesbasisfallwert); replace with actual Landesbasisfallwert
 MAX_GROWTH_ILLUSTRATIVE = 0.5  # a department may grow by at most 50 % (OR, wards, staff)
 
 
@@ -140,12 +140,14 @@ def run(workdir: Path, inek_dir: Path | None = None) -> dict:
 
     # 5. Engine F, part 2: Anlage 1 check of today's portfolio, then the consolidation optimiser.
     portfolio = market.loc[market["is_client"] & market["assigned"], ["site_id", "service_group_code"]]
-    gaps = anlage1.site_requirement_gaps(portfolio)
     economics, lg_rules, site_table, retention = synth.consolidation_inputs(
         warehouse.client_units(con, BASIS_YEAR), lbfw)
+    site_icu_tiers = dict(zip(site_table["site_id"], site_table["icu_tier"]))
+    gaps = anlage1.site_requirement_gaps(portfolio, site_icu_tiers=site_icu_tiers)
     settings = consolidation.Settings(
         cost_per_specialist_fte=synth.COST_PER_SPECIALIST_FTE_ILLUSTRATIVE, retention=retention,
-        transition_cost_eur=synth.TRANSITION_COST_ILLUSTRATIVE, max_growth=MAX_GROWTH_ILLUSTRATIVE)
+        transition_cost_eur=synth.TRANSITION_COST_ILLUSTRATIVE, max_growth=MAX_GROWTH_ILLUSTRATIVE,
+        allow_site_closure=True)
     plan = consolidation.optimise(market, pots, lbfw, economics, lg_rules, site_table, settings)
     frontier = consolidation.closure_frontier(market, pots, lbfw, economics, lg_rules, site_table, settings)
 
@@ -233,14 +235,28 @@ def _plan_section(plan: consolidation.Result, frontier: pd.DataFrame, gaps: pd.D
         "plan": [f"{_eur(e)} ({m:.1%})" for e, m in zip(proposed["ebitda_eur"], proposed["ebitda_margin"])],
         "delta": (proposed["ebitda_eur"] - status_quo["ebitda_eur"]).to_numpy(),
     })
-    overhead = float(status_quo["site_overhead_eur"].iloc[0])
+    overhead_sq = float(status_quo["site_overhead_eur"].iloc[0])
+    overhead_plan = float(proposed["site_overhead_eur"].iloc[0])
+    site_close_cost = float(proposed["site_closure_cost_eur"].iloc[0]) if "site_closure_cost_eur" in proposed else 0.0
+    closed_sites = [row.site_id for row in plan.capacity.itertuples(index=False) if not row.site_open_after]
+    if closed_sites:
+        overhead_note = (
+            f"EBITDA includes {_eur(overhead_sq)} of status-quo site overhead, falling to {_eur(overhead_plan)} "
+            f"after closing site(s) {', '.join(closed_sites)} (net of {_eur(site_close_cost)} annualised site "
+            "wind-down cost)."
+        )
+    else:
+        overhead_note = (
+            f"EBITDA includes {_eur(overhead_sq)} of site overhead (administration, infrastructure, "
+            "non-specialist staff), set so that sites start at a 1 to 5 % margin. No site closes completely."
+        )
     changed = plan.units[~plan.units["keep"] | plan.units["action"].str.startswith("keep, receives")]
     lines += [
         "Robust MILP (HiGHS): it maximises the group's worst-case EBITDA over three rival scenarios, in the "
         "steady state after the next recalculation. Each unit is a site x LG; the model keeps it, or closes "
-        "it and moves its patients. Specialist minimums and LGs required on site come from Anlage 1 zu "
-        "§ 135e SGB V. Productivity, fixed and variable costs, bed capacity, patient retention and a growth "
-        f"cap of {MAX_GROWTH_ILLUSTRATIVE:.0%} per unit are illustrative (synth.LG_ECONOMICS_ILLUSTRATIVE). "
+        "it and moves its patients. Specialist minimums, ICU tiers and LGs required on site come from Anlage 1 "
+        "zu § 135e SGB V. Productivity, fixed and variable costs, bed/OR capacities, patient retention and a "
+        f"growth cap of {MAX_GROWTH_ILLUSTRATIVE:.0%} per unit are illustrative (synth.LG_ECONOMICS_ILLUSTRATIVE). "
         "The plan follows from them, so read it as a demonstration of the mechanics.",
         "",
         _table(comparison, {"scenario": "Rival scenario", "revenue": "Revenue status quo",
@@ -249,9 +265,7 @@ def _plan_section(plan: consolidation.Result, frontier: pd.DataFrame, gaps: pd.D
                {"revenue": _eur, "delta": _eur}),
         "",
         f"Revenue is Vorhalte budget plus rDRG revenue (care budgets for nursing and supplementary fees are "
-        f"outside the model). EBITDA includes {_eur(overhead)} of site overhead (administration, "
-        "infrastructure, non-specialist staff), set so that sites start at a 1 to 5 % margin. It does not "
-        "change with the plan.",
+        f"outside the model). {overhead_note}",
         "",
         f"Solver status {plan.status}. The MILP estimated its worst case at {_eur(plan.objective_milp_eur)}; "
         f"the exact scoring with the Engine F allocator gives {_eur(plan.worst_case('Plan'))}.",
@@ -266,7 +280,15 @@ def _plan_section(plan: consolidation.Result, frontier: pd.DataFrame, gaps: pd.D
                 "contribution_now_eur": _eur, "contribution_after_eur": _eur}),
         "",
         "Share of bed-day capacity used after the plan (capacity = 90 % occupancy): " + ", ".join(
-            f"{row.site_id} {row.utilisation_after:.0%}" for row in plan.capacity.itertuples(index=False)) + ".",
+            f"{row.site_id} {row.utilisation_after:.0%}" + ("" if row.site_open_after else " (closed)")
+            for row in plan.capacity.itertuples(index=False)) + ".",
+        *(
+            ["Share of OR-minute capacity used after the plan: " + ", ".join(
+                f"{row.site_id} {row.or_utilisation_after:.0%}" + ("" if row.site_open_after else " (closed)")
+                for row in plan.capacity.itertuples(index=False) if pd.notna(row.or_utilisation_after)) + "."]
+            if "or_utilisation_after" in plan.capacity.columns and plan.capacity["or_utilisation_after"].notna().any()
+            else []
+        ),
         "",
         "Gain by number of closures (best plan for each cap; closures forced by required LGs count):",
         "",

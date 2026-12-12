@@ -17,21 +17,20 @@ Economics of a unit (site x LG):
   rDRG revenue      treated cases x effective rDRG-BR per case x LBFW
   Variable cost     treated cases x cost per case; moved cases keep the cost of their case mix
   Specialists       FTE >= the § 135e minimum while the unit is open, FTE >= cases / cases per FTE
-  Fixed cost        per open unit; a transition cost per closure (annualised); site overhead as a
-                    constant (it does not change with the plan, but sets the EBITDA level)
+  Fixed cost        per open unit; a transition cost per closure (annualised); site overhead per
+                    open site (constant when allow_site_closure=False, released minus
+                    site_closure_cost_eur when all LGs at a site close and allow_site_closure=True)
 
 Constraints: a closed unit sends all its cases elsewhere; only open units receive; of the patients
 moved, a retention share arrives (the rest leave the group); moves stay within a Land unless the
-retention table lists the pair; bed-day capacity per site; required related LGs at the same site;
-optional Mindestvorhaltezahlen, locked units, a cap on closures, a cap on how far a unit may grow,
-and at least one site per LG.
+retention table lists the pair; bed-day and optional OR-minute capacity per site; required related
+LGs at the same site; optional Intensivmedizin (LG064) tier gate on inbound consolidation; optional
+specialist hiring caps (non-fungible across LGs, with optional same-LG internal transfers); optional
+Mindestvorhaltezahlen, locked units, a cap on closures, a cap on how far a unit may grow, and at
+least one site per LG.
 
-Fixed costs do not rise with volume in this model, so without a growth cap a hub can absorb any
-number of cases that fits its beds. Set max_growth to reflect OR, ward and staffing limits.
-
-Not modelled in v0.1: Hybrid-DRG shifts (billing follows the § 115f catalog, so the hospital does
-not choose it), OR minutes, hiring limits, the 20 % rule delaying small changes, and the 2028-2029
-phase-in (apply engine_f.convergence_path to the result).
+Not modelled in v0.2: Hybrid-DRG / Kurzzeitfallpauschalen shifts, the 20 % rule delaying small
+changes, and the 2028-2029 phase-in (apply engine_f.convergence_path to the result).
 """
 
 from __future__ import annotations
@@ -42,7 +41,7 @@ import numpy as np
 import pandas as pd
 import pulp
 
-from vektor_alloc import engine_f
+from vektor_alloc import anlage1, engine_f
 
 OUT = "out of group"
 ECONOMICS_COLUMNS = ["site_id", "service_group_code", "rdrg_per_case", "los_days", "var_cost_per_case",
@@ -56,16 +55,21 @@ class Settings:
     # Share of moved patients who arrive. A float allows moves between any two sites of the same Land;
     # a DataFrame (from_site, to_site, retention; either direction) allows only the pairs it lists.
     retention: float | pd.DataFrame = 0.85
-    transition_cost_eur: float = 0.0         # annualised one-off cost per closed unit
-    keep_every_lg: bool = True               # the group keeps each LG at one site at least
+    transition_cost_eur: float = 0.0             # annualised one-off cost per closed unit
+    keep_every_lg: bool = True                   # the group keeps each LG at one site at least
     max_closures: int | None = None
-    max_growth: float | None = None          # a unit may grow by at most this share (OR, wards, staff)
-    locked_open: tuple = ()                  # (site_id, LG) pairs that must stay open
-    locked_closed: tuple = ()                # (site_id, LG) pairs that must close
-    leak_to_rivals: bool = True              # patients leaving the group raise rivals' case numbers
-    objective: str = "worst_case"            # or "expected" (mean over scenarios)
-    breakpoints: int = 40                    # tangent cuts per Land x LG x scenario
+    max_growth: float | None = None              # a unit may grow by at most this share
+    locked_open: tuple = ()                      # (site_id, LG) pairs that must stay open
+    locked_closed: tuple = ()                    # (site_id, LG) pairs that must close
+    leak_to_rivals: bool = True                  # patients leaving the group raise rivals' case numbers
+    objective: str = "worst_case"                # or "expected" (mean over scenarios)
+    breakpoints: int = 40                        # tangent cuts per Land x LG x scenario
     time_limit_s: float = 60.0
+    allow_site_closure: bool = False             # closing every LG at a site releases site overhead_eur
+    max_fte_hire_unit: float | None = None       # max net new specialist FTEs hired in one (site, LG)
+    max_fte_hire_site: float | None = None       # max net new specialist FTEs hired across a site
+    staff_transfer_rate: float = 0.0             # share of closed unit's FTEs able to move to same-LG hub
+    enforce_icu_tier_on_existing: bool = False   # if True, force-close units whose site fails LG064 tier
 
 
 @dataclass
@@ -114,7 +118,7 @@ def default_scenarios(market: pd.DataFrame, plan_uplift: float = 0.20) -> dict[s
 
 
 def _retention_rule(retention):
-    """Return retention(origin, target) -> share, or None where no move is allowed.
+    """Return retention(origin, target, same_land) -> share, or None where no move is allowed.
 
     A DataFrame allows exactly the pairs it lists (in either direction), across Länder too.
     A single number allows moves between sites of the same Land only.
@@ -138,12 +142,17 @@ def _prepare_units(market: pd.DataFrame, economics: pd.DataFrame, lg_rules: pd.D
         missing = [c for c in columns if c not in frame.columns]
         if missing:
             raise ValueError(f"{name} lacks columns {missing}")
+    econ_cols = ECONOMICS_COLUMNS + (["or_minutes_per_case"] if "or_minutes_per_case" in economics.columns else [])
     units = client.loc[~no_basis, ["land", "service_group_code", "site_id", "cases_prev", "vbr_prev"]].merge(
-        economics[ECONOMICS_COLUMNS], on=["site_id", "service_group_code"], how="left", validate="1:1")
+        economics[econ_cols], on=["site_id", "service_group_code"], how="left", validate="1:1")
     lacking = units[units[ECONOMICS_COLUMNS[2:]].isna().any(axis=1)]
     if len(lacking):
         raise ValueError("economics missing for " + ", ".join(
             f"{r.site_id}/{r.service_group_code}" for r in lacking.itertuples()))
+    units["or_minutes_per_case"] = (
+        pd.to_numeric(units["or_minutes_per_case"], errors="coerce").fillna(0.0)
+        if "or_minutes_per_case" in units.columns else 0.0
+    )
     rules = lg_rules.set_index("service_group_code")
     unknown = sorted(set(units["service_group_code"]) - set(rules.index))
     if unknown:
@@ -153,6 +162,8 @@ def _prepare_units(market: pd.DataFrame, economics: pd.DataFrame, lg_rules: pd.D
     units["cases_per_fte"] = units["service_group_code"].map(rules["cases_per_specialist_fte"]).astype(float)
     min_cases = rules["min_cases"] if "min_cases" in rules else pd.Series(dtype=float)
     units["min_cases"] = units["service_group_code"].map(min_cases).fillna(0.0).astype(float)
+    req_tier = rules["required_icu_tier"] if "required_icu_tier" in rules else pd.Series(dtype=object)
+    units["required_icu_tier"] = units["service_group_code"].map(req_tier)
     for column, label in (("min_fte", "min_specialist_fte"), ("cases_per_fte", "cases_per_specialist_fte")):
         lacking = sorted(units.loc[units[column].isna(), "service_group_code"].unique())
         if lacking:
@@ -206,8 +217,12 @@ class _Model:
         self.land = units["land"].tolist()
         self.lg = units["service_group_code"].tolist()
         for column in ("cases_prev", "vbr_prev", "vcmi", "rdrg_per_case", "los_days", "var_cost_per_case",
-                       "other_fixed_eur", "min_fte", "cases_per_fte", "min_cases"):
+                       "other_fixed_eur", "min_fte", "cases_per_fte", "min_cases", "or_minutes_per_case"):
             setattr(self, column, [float(v) for v in units[column]])
+        self.required_icu_tier = units["required_icu_tier"].tolist()
+        self.fte_now = [max(self.min_fte[u], self.cases_prev[u] / self.cases_per_fte[u]) for u in self.U]
+        self.sites_unique = sorted(set(self.site))
+        self.by_site = {s: [u for u in self.U if self.site[u] == s] for s in self.sites_unique}
         self.keys = sorted(set(zip(self.land, self.lg)))
         self.by_key = {k: [u for u in self.U if (self.land[u], self.lg[u]) == k] for k in self.keys}
         self.by_lg: dict[str, list[int]] = {}
@@ -230,19 +245,44 @@ class _Model:
         self.c_max = {k: sum(self.vbr_prev[u] for u in self.by_lg[k[1]]) for k in self.keys}
 
 
-def _site_overhead(sites: pd.DataFrame) -> float:
-    if "overhead_eur" not in sites.columns:
-        return 0.0
-    return float(pd.to_numeric(sites["overhead_eur"], errors="coerce").fillna(0.0).sum())
+def _site_params(sites: pd.DataFrame, site_ids: list[str]) -> tuple[dict, dict, dict, dict, dict, float]:
+    """Return per-site (bed_days, or_minutes, overhead, closure_cost, icu_tier) + unmatched overhead."""
+    idx = sites.set_index("site_id") if len(sites) else pd.DataFrame()
+
+    def _num_map(col: str, default: float) -> dict[str, float]:
+        if col not in idx.columns:
+            return {s: default for s in site_ids}
+        ser = pd.to_numeric(idx[col], errors="coerce")
+        return {s: float(ser.loc[s]) if (s in ser.index and pd.notna(ser.loc[s])) else default for s in site_ids}
+
+    bed_limits = _num_map("bed_days", np.inf)
+    or_limits = _num_map("or_minutes", np.inf)
+    overheads = _num_map("overhead_eur", 0.0)
+    closure_costs = _num_map("site_closure_cost_eur", 0.0)
+    if "icu_tier" in idx.columns:
+        icu_tiers = {
+            s: (None if (s not in idx.index or pd.isna(idx.at[s, "icu_tier"])) else str(idx.at[s, "icu_tier"]))
+            for s in site_ids
+        }
+    else:
+        icu_tiers = {}
+    unmatched = 0.0
+    if "overhead_eur" in idx.columns:
+        extra = [s for s in idx.index if s not in set(site_ids)]
+        if extra:
+            unmatched = float(pd.to_numeric(idx.loc[extra, "overhead_eur"], errors="coerce").fillna(0.0).sum())
+    return bed_limits, or_limits, overheads, closure_costs, icu_tiers, unmatched
 
 
 def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataFrame, lg_rules: pd.DataFrame,
              sites: pd.DataFrame, settings: Settings, scenarios: dict | None = None) -> Result:
     """Find the consolidation plan with the best worst-case (or expected) EBITDA.
 
-    economics: site_id, service_group_code, rdrg_per_case, los_days, var_cost_per_case, other_fixed_eur
-    lg_rules:  service_group_code, min_specialist_fte, cases_per_specialist_fte, [min_cases], [requires]
-    sites:     site_id, [bed_days] (missing: unconstrained), [overhead_eur] (constant site overhead)
+    economics: site_id, service_group_code, rdrg_per_case, los_days, var_cost_per_case, other_fixed_eur,
+               [or_minutes_per_case]
+    lg_rules:  service_group_code, min_specialist_fte, cases_per_specialist_fte, [min_cases], [requires],
+               [required_icu_tier]
+    sites:     site_id, [bed_days], [or_minutes], [overhead_eur], [site_closure_cost_eur], [icu_tier]
     scenarios: name -> list of engine_f actions applied to rivals (default: default_scenarios)
     """
     warnings: list[str] = []
@@ -256,7 +296,9 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
     if m.cross_land:
         warnings.append(f"moves across Länder allowed for {len(m.cross_land)} site pairs; the MILP approximates "
                         "their Vorhalte effect to first order, the reported figures are exact")
-    overhead = _site_overhead(sites)
+    bed_limits, or_limits, site_overhead, site_closure_cost, site_icu_tiers, unmatched_overhead = _site_params(
+        sites, m.sites_unique
+    )
     requires = _requirements(lg_rules)
     lbfw_of = (lambda land: float(lbfw[land])) if isinstance(lbfw, dict) else (lambda land: float(lbfw))
     params = _vorhalte_params(base, pots, lbfw, scenarios, m.keys)
@@ -264,12 +306,28 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
 
     prob = pulp.LpProblem("vektor_consolidation", pulp.LpMaximize)
     z = {u: prob.add_variable(f"z_{u}", cat="Binary") for u in m.U}
+    y = {s: prob.add_variable(f"y_{i}", cat="Binary") for i, s in enumerate(m.sites_unique)}
     x = {(u, v): prob.add_variable(f"x_{u}_{v}", lowBound=0) for (u, v) in m.rho}
     out = {u: prob.add_variable(f"out_{u}", lowBound=0) for u in m.U}
     fte = {u: prob.add_variable(f"fte_{u}", lowBound=0) for u in m.U}
+    hire = {u: prob.add_variable(f"hire_{u}", lowBound=0) for u in m.U}
+    s_flow = (
+        {(u, v): prob.add_variable(f"sf_{u}_{v}", lowBound=0) for (u, v) in m.rho}
+        if settings.staff_transfer_rate > 0 else {}
+    )
     cm = {k: prob.add_variable(f"cm_{i}", lowBound=0) for i, k in enumerate(m.keys)}
     budget = {(k, s): prob.add_variable(f"b_{i}_{j}") for i, k in enumerate(m.keys) for j, s in enumerate(names)}
     eta = prob.add_variable("eta")
+
+    # Full-site open indicator y[s]: 0 iff all LGs at site s close (when allow_site_closure=True)
+    for s in m.sites_unique:
+        at = m.by_site[s]
+        if settings.allow_site_closure:
+            for u in at:
+                prob += z[u] <= y[s]
+            prob += y[s] <= pulp.lpSum(z[u] for u in at)
+        else:
+            prob += y[s] == 1
 
     treated = {v: m.cases_prev[v] * z[v] + pulp.lpSum(r * x[(u, v)] for u, r in m.inflow[v]) for v in m.U}
     for u in m.U:
@@ -283,6 +341,23 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
         if settings.max_growth is not None:
             prob += treated[u] <= (1.0 + settings.max_growth) * m.cases_prev[u] * z[u]
 
+    # Specialist hiring caps (non-fungible across LGs) + optional internal same-LG physician transfers
+    if s_flow:
+        for u in m.U:
+            cap_u = settings.staff_transfer_rate * m.fte_now[u]
+            prob += pulp.lpSum(s_flow[(u, v)] for v in m.dests[u]) <= cap_u * (1 - z[u])
+            for v in m.dests[u]:
+                prob += s_flow[(u, v)] <= cap_u * z[v]
+    for v in m.U:
+        transferred_in = pulp.lpSum(s_flow[(u, v)] for u, _ in m.inflow[v]) if s_flow else 0.0
+        prob += hire[v] >= fte[v] - m.fte_now[v] - transferred_in
+        if settings.max_fte_hire_unit is not None:
+            prob += hire[v] <= settings.max_fte_hire_unit
+    if settings.max_fte_hire_site is not None:
+        for s in m.sites_unique:
+            prob += pulp.lpSum(hire[v] for v in m.by_site[s]) <= settings.max_fte_hire_site
+
+    # Required related LGs on site (Anlage 1 zu § 135e SGB V)
     for u in m.U:
         for group in requires.get(m.lg[u], []):
             present = [w for code in group["any_of"]
@@ -296,22 +371,45 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
                 warnings.append(f"{m.site[u]}: {m.lg[u]} needs {needed} on site, which the site does not offer "
                                 "today; not enforced (exception or cooperation assumed)")
 
-    if "bed_days" in sites.columns and len(sites):
-        limits = pd.to_numeric(sites.set_index("site_id")["bed_days"], errors="coerce")
-    else:
-        limits = pd.Series(dtype=float)
-    for site in sorted(set(m.site)):
-        at = [v for v in m.U if m.site[v] == site]
-        used = sum(m.cases_prev[v] * m.los_days[v] for v in at)
-        limit = float(limits.get(site, np.inf))
-        if not np.isfinite(limit):
-            continue
-        if limit < used:
-            warnings.append(f"{site}: bed-day capacity {limit:,.0f} is below today's use {used:,.0f}; raised to today's use")
-            limit = used
-        prob += pulp.lpSum(
-            m.cases_prev[v] * m.los_days[v] * z[v]
-            + pulp.lpSum(r * m.los_days[u] * x[(u, v)] for u, r in m.inflow[v]) for v in at) <= limit
+    # Intensivmedizin (LG064) tier gate: block inbound routing into hubs below required tier
+    if site_icu_tiers:
+        for v in m.U:
+            req_tier = m.required_icu_tier[v]
+            if req_tier is None or pd.isna(req_tier):
+                continue
+            has_tier = site_icu_tiers.get(m.site[v])
+            if anlage1.icu_tier_rank(has_tier) < anlage1.icu_tier_rank(req_tier):
+                warnings.append(
+                    f"{m.site[v]}/{m.lg[v]}: requires LG064 tier {req_tier} (site has {has_tier or 'None'}); "
+                    + ("forced closed" if settings.enforce_icu_tier_on_existing else "inbound transfers blocked")
+                )
+                for u, _ in m.inflow[v]:
+                    prob += x[(u, v)] == 0
+                    if (u, v) in s_flow:
+                        prob += s_flow[(u, v)] == 0
+                if settings.enforce_icu_tier_on_existing:
+                    prob += z[v] == 0
+
+    # Bed-day and OR-minute capacity per site
+    for s in m.sites_unique:
+        at = m.by_site[s]
+        for label, per_case, lim_map in (
+            ("bed-day", m.los_days, bed_limits),
+            ("OR-minute", m.or_minutes_per_case, or_limits),
+        ):
+            limit = lim_map[s]
+            if not np.isfinite(limit):
+                continue
+            used = sum(m.cases_prev[v] * per_case[v] for v in at)
+            if limit < used:
+                warnings.append(f"{s}: {label} capacity {limit:,.0f} is below today's use {used:,.0f}; raised to today's use")
+                limit = used
+                lim_map[s] = limit
+            prob += pulp.lpSum(
+                m.cases_prev[v] * per_case[v] * z[v]
+                + pulp.lpSum(r * per_case[u] * x[(u, v)] for u, r in m.inflow[v])
+                for v in at
+            ) <= limit
 
     if settings.keep_every_lg:
         for members in m.by_lg.values():
@@ -331,6 +429,10 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
             m.vbr_prev[v] * z[v] + pulp.lpSum(r * m.vcmi[u] * x[(u, v)] for u, r in m.inflow[v])
             for v in m.by_key[k])
 
+    site_cost_expr = (
+        pulp.lpSum(site_overhead[s] * y[s] + site_closure_cost[s] * (1 - y[s]) for s in m.sites_unique)
+        + unmatched_overhead
+    )
     linear = pulp.lpSum(
         (lbfw_of(m.land[v]) * m.rdrg_per_case[v] - m.var_cost_per_case[v]) * m.cases_prev[v] * z[v]
         + pulp.lpSum(r * (lbfw_of(m.land[v]) * m.rdrg_per_case[u] - m.var_cost_per_case[u]) * x[(u, v)]
@@ -338,7 +440,7 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
         - settings.cost_per_specialist_fte * fte[v]
         - m.other_fixed_eur[v] * z[v]
         - settings.transition_cost_eur * (1 - z[v])
-        for v in m.U) - overhead
+        for v in m.U) - site_cost_expr
 
     totals = {}
     for s in names:
@@ -379,8 +481,14 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
     moved = {(u, v): x[(u, v)].value() for (u, v) in x if x[(u, v)].value() > 1e-6}
     sent_out = {u: out[u].value() for u in m.U if out[u].value() > 1e-6}
 
-    status_quo = _score(m, base, pots, lbfw, settings, scenarios, {u: True for u in m.U}, {}, {}, lbfw_of, overhead)
-    plan = _score(m, base, pots, lbfw, settings, scenarios, keep, moved, sent_out, lbfw_of, overhead)
+    status_quo = _score(
+        m, base, pots, lbfw, settings, scenarios, {u: True for u in m.U}, {}, {}, lbfw_of,
+        site_overhead, site_closure_cost, unmatched_overhead,
+    )
+    plan = _score(
+        m, base, pots, lbfw, settings, scenarios, keep, moved, sent_out, lbfw_of,
+        site_overhead, site_closure_cost, unmatched_overhead,
+    )
     scenario_table = pd.concat([status_quo["scenarios"].assign(plan="Status quo"),
                                 plan["scenarios"].assign(plan="Plan")], ignore_index=True)
 
@@ -403,12 +511,23 @@ def optimise(market: pd.DataFrame, pots: pd.DataFrame, lbfw, economics: pd.DataF
             "cases_arriving": 0.0, "retention": 0.0} for u, cases in sent_out.items()],
         columns=["from_site", "to_site", "service_group_code", "cases_moved", "cases_arriving", "retention"])
 
-    beds = pd.DataFrame({"site_id": m.site, "now": [m.cases_prev[u] * m.los_days[u] for u in m.U],
-                         "after": plan["bed_days"]}).groupby("site_id", as_index=False).sum()
-    beds["capacity"] = beds["site_id"].map(limits).astype(float)
-    beds["utilisation_after"] = beds["after"] / beds["capacity"]
+    cap = pd.DataFrame({
+        "site_id": m.site,
+        "now": [m.cases_prev[u] * m.los_days[u] for u in m.U],
+        "after": plan["bed_days"],
+        "or_now": [m.cases_prev[u] * m.or_minutes_per_case[u] for u in m.U],
+        "or_after": plan["or_minutes"],
+    }).groupby("site_id", as_index=False).sum()
+    cap["site_open_after"] = [
+        (any(keep[u] for u in m.by_site[s]) if settings.allow_site_closure else True)
+        for s in cap["site_id"]
+    ]
+    cap["capacity"] = [bed_limits[s] if np.isfinite(bed_limits[s]) else np.nan for s in cap["site_id"]]
+    cap["utilisation_after"] = cap["after"] / cap["capacity"]
+    cap["or_capacity"] = [or_limits[s] if np.isfinite(or_limits[s]) else np.nan for s in cap["site_id"]]
+    cap["or_utilisation_after"] = cap["or_after"] / cap["or_capacity"]
 
-    return Result(status, float(stats.objective), scenario_table, units_table, flows, beds, warnings,
+    return Result(status, float(stats.objective), scenario_table, units_table, flows, cap, warnings,
                   getattr(stats, "gap_rel", None))
 
 
@@ -454,7 +573,9 @@ def _describe(u: int, m: _Model, keep: dict, moved: dict, sent_out: dict) -> str
 
 
 def _score(m: _Model, base: pd.DataFrame, pots, lbfw, settings: Settings, scenarios: dict,
-           keep: dict, moved: dict, sent_out: dict, lbfw_of, overhead: float = 0.0) -> dict:
+           keep: dict, moved: dict, sent_out: dict, lbfw_of,
+           site_overhead: dict[str, float], site_closure_cost: dict[str, float],
+           unmatched_overhead: float = 0.0) -> dict:
     """Exact EBITDA of a plan: linear parts directly, Vorhalte via engine_f.allocate per scenario.
 
     Patients who leave the group go to the assigned rivals of their Land and LG, in proportion to the
@@ -462,7 +583,7 @@ def _score(m: _Model, base: pd.DataFrame, pots, lbfw, settings: Settings, scenar
     rises by that case mix divided by its Vorhalte-CMI, whether the number is a Planfallzahl or not,
     so every scenario values leaked patients the same way.
     """
-    treated, case_mix, revenue, variable, bed_days = [], [], [], [], []
+    treated, case_mix, revenue, variable, bed_days, or_minutes = [], [], [], [], [], []
     for v in m.U:
         own = m.cases_prev[v] if keep[v] else 0.0
         arrivals = [(u, cases * m.rho[(u, v)]) for (u, w), cases in moved.items() if w == v]
@@ -471,10 +592,18 @@ def _score(m: _Model, base: pd.DataFrame, pots, lbfw, settings: Settings, scenar
         revenue.append(lbfw_of(m.land[v]) * (own * m.rdrg_per_case[v] + sum(c * m.rdrg_per_case[u] for u, c in arrivals)))
         variable.append(own * m.var_cost_per_case[v] + sum(c * m.var_cost_per_case[u] for u, c in arrivals))
         bed_days.append(own * m.los_days[v] + sum(c * m.los_days[u] for u, c in arrivals))
+        or_minutes.append(own * m.or_minutes_per_case[v] + sum(c * m.or_minutes_per_case[u] for u, c in arrivals))
     fte = [max(m.min_fte[v] if keep[v] else 0.0, treated[v] / m.cases_per_fte[v]) for v in m.U]
     staff = [settings.cost_per_specialist_fte * f for f in fte]
     fixed = [m.other_fixed_eur[v] if keep[v] else 0.0 for v in m.U]
     transition = [0.0 if keep[v] else settings.transition_cost_eur for v in m.U]
+
+    site_open = {
+        s: (any(keep[u] for u in m.by_site[s]) if settings.allow_site_closure else True)
+        for s in m.sites_unique
+    }
+    overhead_incurred = sum(site_overhead[s] for s, op in site_open.items() if op) + unmatched_overhead
+    site_transition_incurred = sum(site_closure_cost[s] for s, op in site_open.items() if not op)
 
     leaked: dict[tuple, list[float]] = {}
     for u in m.U:
@@ -509,13 +638,15 @@ def _score(m: _Model, base: pd.DataFrame, pots, lbfw, settings: Settings, scenar
         row = {"scenario": name, "vorhalte_eur": vorhalte, "rdrg_eur": sum(revenue),
                "variable_cost_eur": sum(variable), "specialist_cost_eur": sum(staff),
                "fixed_cost_eur": sum(fixed), "transition_cost_eur": sum(transition),
-               "site_overhead_eur": overhead}
+               "site_closure_cost_eur": site_transition_incurred,
+               "site_overhead_eur": overhead_incurred}
         row["revenue_eur"] = row["vorhalte_eur"] + row["rdrg_eur"]
         row["ebitda_eur"] = (row["revenue_eur"] - row["variable_cost_eur"] - row["specialist_cost_eur"]
-                             - row["fixed_cost_eur"] - row["transition_cost_eur"] - overhead)
+                             - row["fixed_cost_eur"] - row["transition_cost_eur"]
+                             - row["site_closure_cost_eur"] - overhead_incurred)
         row["ebitda_margin"] = row["ebitda_eur"] / row["revenue_eur"] if row["revenue_eur"] else float("nan")
         rows.append(row)
 
     contribution = [vorhalte_first[v] + revenue[v] - variable[v] - staff[v] - fixed[v] for v in m.U]
     return {"scenarios": pd.DataFrame(rows), "treated": treated, "fte": fte, "bed_days": bed_days,
-            "vorhalte_first": vorhalte_first, "contribution": contribution}
+            "or_minutes": or_minutes, "vorhalte_first": vorhalte_first, "contribution": contribution}

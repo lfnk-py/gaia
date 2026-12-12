@@ -379,8 +379,32 @@ LG_ECONOMICS_ILLUSTRATIVE = {
     "LG056": (300, 300_000),
     "LG064": (150, 1_200_000),
 }
+# Illustrative OR minutes per inpatient case by LG (0 for non-surgical/medical LGs).
+LG_OR_MINUTES_ILLUSTRATIVE = {
+    "LG001": 0.0,
+    "LG004": 15.0,
+    "LG011": 45.0,
+    "LG014": 70.0,
+    "LG023": 105.0,
+    "LG024": 100.0,
+    "LG038": 60.0,
+    "LG039": 55.0,
+    "LG042": 35.0,
+    "LG053": 0.0,
+    "LG054": 10.0,
+    "LG056": 0.0,
+    "LG064": 25.0,
+}
+DEMO_SITE_ICU_TIER = {
+    "990000101": "Hochkomplex",
+    "990000102": "Komplex",
+    "990000103": "Basis",
+    "990000104": "Basis",
+    "990000105": None,
+}
 COST_PER_SPECIALIST_FTE_ILLUSTRATIVE = 230_000.0
 TRANSITION_COST_ILLUSTRATIVE = 250_000.0  # per closed unit, annualised
+SITE_CLOSURE_COST_SHARE_ILLUSTRATIVE = 0.25  # annualised wind-down cost as share of site overhead
 DEMO_SITE_DISTANCE_KM = {
     ("990000101", "990000102"): 35, ("990000101", "990000103"): 55, ("990000101", "990000104"): 60,
     ("990000101", "990000105"): 40, ("990000102", "990000103"): 30, ("990000102", "990000104"): 35,
@@ -403,17 +427,22 @@ def consolidation_inputs(units: pd.DataFrame, lbfw: float, seed: int = 13):
     economics = units[["site_id", "service_group_code", "rdrg_per_case", "los_days"]].assign(
         var_cost_per_case=0.45 * revenue_per_case * units["site_id"].map(factor),
         other_fixed_eur=units["service_group_code"].map(lambda lg: LG_ECONOMICS_ILLUSTRATIVE[lg][1]),
+        or_minutes_per_case=units["service_group_code"].map(lambda lg: LG_OR_MINUTES_ILLUSTRATIVE.get(lg, 0.0)),
     )
     statute = anlage1.rules_frame().set_index("service_group_code")
     rules = pd.DataFrame([
         {"service_group_code": lg,
          "min_specialist_fte": statute.loc[lg, "min_specialist_fte"],
          "cases_per_specialist_fte": LG_ECONOMICS_ILLUSTRATIVE[lg][0],
-         "requires": statute.loc[lg, "site_requirements"] if statute.loc[lg, "site_requirements_enforceable"] else []}
+         "requires": statute.loc[lg, "site_requirements"] if statute.loc[lg, "site_requirements_enforceable"] else [],
+         "required_icu_tier": statute.loc[lg, "required_icu_tier"]}
         for lg in sorted(set(units["service_group_code"]))
     ])
     bed_days = (units["cases"] * units["los_days"]).groupby(units["site_id"]).sum()
+    or_used = (units["cases"] * economics["or_minutes_per_case"]).groupby(units["site_id"]).sum()
     sites = (bed_days / 0.82 * 0.90).rename("bed_days").reset_index()
+    sites["or_minutes"] = sites["site_id"].map(or_used / 0.82 * 0.90)
+    sites["icu_tier"] = sites["site_id"].map(DEMO_SITE_ICU_TIER)
 
     # Site overhead: administration, infrastructure (InEK Kostenartengruppen 7 and 8) and staff other
     # than the specialists modelled per LG. It is set so that each site starts at an EBITDA margin of
@@ -430,6 +459,7 @@ def consolidation_inputs(units: pd.DataFrame, lbfw: float, seed: int = 13):
     target_margin = 0.01 + 0.04 * per_site["revenue"] / per_site["revenue"].max()
     overhead = (per_site["contribution"] - target_margin * per_site["revenue"]).clip(lower=0.0)
     sites["overhead_eur"] = sites["site_id"].map(overhead).fillna(0.0)
+    sites["site_closure_cost_eur"] = (sites["overhead_eur"] * SITE_CLOSURE_COST_SHARE_ILLUSTRATIVE).round(2)
 
     retention = pd.DataFrame([
         {"from_site": a, "to_site": b, "retention": float(np.clip(0.95 - 0.005 * km, 0.5, 0.95))}

@@ -31,6 +31,8 @@ import pandas as pd
 SOURCE_URL = "https://www.gesetze-im-internet.de/sgb_5/anlage_1.html"
 SNAPSHOT = "data/anlage1_135e_sgbv.json"
 PARSER_VERSION = "2"
+ICU_LG_CODE = "LG064"
+ICU_TIER_RANK = {"none": 0, "basis": 1, "komplex": 2, "hochkomplex": 3}
 NUMBER_WORDS = {"ein": 1, "eine": 1, "einen": 1, "einem": 1, "einer": 1, "eines": 1, "zwei": 2, "zweier": 2,
                 "drei": 3, "dreier": 3, "vier": 4, "fünf": 5, "sechs": 6, "sieben": 7, "acht": 8, "neun": 9,
                 "zehn": 10}
@@ -67,6 +69,16 @@ class _TableParser(HTMLParser):
     def handle_data(self, data):
         if self._cell is not None:
             self._cell.append(data)
+
+
+def icu_tier_rank(tier: str | None) -> int:
+    """Order LG064 Intensivmedizin tiers: None (0) < Basis (1) < Komplex (2) < Hochkomplex (3)."""
+    if tier is None or (isinstance(tier, float) and pd.isna(tier)):
+        return 0
+    key = str(tier).strip().lower()
+    if key not in ICU_TIER_RANK:
+        raise ValueError(f"Unknown Intensivmedizin tier {tier!r}; expected one of {sorted(ICU_TIER_RANK)}")
+    return ICU_TIER_RANK[key]
 
 
 def normalise(text: str) -> str:
@@ -236,6 +248,7 @@ def rules_frame(snapshot: dict | None = None) -> pd.DataFrame:
             "specialists_at_all_times": record.get("specialists_at_all_times", False),
             "site_requirements": site["groups"],
             "site_quality": site["quality"],
+            "required_icu_tier": site["quality"].get(ICU_LG_CODE),
             "site_requirements_enforceable": not (site["nested"] or site["unparsed"]),
             "cooperation_requirements": minimum.get("cooperation", {}).get("groups", []),
             "delegated_to_gba_directive": record.get("delegated_to_gba_directive", False),
@@ -250,18 +263,32 @@ def describe_group(group: dict) -> str:
     return joined if group["min"] == 1 else f"{group['min']} of {joined}"
 
 
-def site_requirement_gaps(portfolio: pd.DataFrame, rules: pd.DataFrame | None = None) -> pd.DataFrame:
-    """Site-level requirements of Anlage 1 that a portfolio (site_id, service_group_code) does not meet."""
+def site_requirement_gaps(
+    portfolio: pd.DataFrame,
+    rules: pd.DataFrame | None = None,
+    site_icu_tiers: dict[str, str | None] | None = None,
+) -> pd.DataFrame:
+    """Site-level requirements of Anlage 1 (including LG064 ICU tier) that a portfolio does not meet."""
     rules = rules_frame() if rules is None else rules
     by_code = rules.set_index("service_group_code")
     rows = []
     for site, codes in portfolio.groupby("site_id")["service_group_code"].agg(set).items():
+        site_tier = site_icu_tiers.get(site) if site_icu_tiers is not None else None
         for code in sorted(codes & set(by_code.index)):
             rule = by_code.loc[code]
             for group in rule["site_requirements"]:
                 if sum(c in codes for c in group["any_of"]) < group["min"]:
                     rows.append({"site_id": site, "service_group_code": code, "missing_on_site": describe_group(group),
                                  "enforceable": bool(rule["site_requirements_enforceable"])})
+            req_tier = rule["required_icu_tier"] if "required_icu_tier" in by_code.columns else None
+            if site_icu_tiers is not None and pd.notna(req_tier) and ICU_LG_CODE in codes:
+                if icu_tier_rank(site_tier) < icu_tier_rank(req_tier):
+                    rows.append({
+                        "site_id": site,
+                        "service_group_code": code,
+                        "missing_on_site": f"{ICU_LG_CODE} tier {req_tier} (site has {site_tier or 'None'})",
+                        "enforceable": True,
+                    })
     return pd.DataFrame(rows, columns=["site_id", "service_group_code", "missing_on_site", "enforceable"])
 
 

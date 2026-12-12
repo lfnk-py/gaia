@@ -122,3 +122,37 @@ def base_rate(con, land: str, year: int) -> float:
 
 def procurement(con) -> pd.DataFrame:
     return con.execute("SELECT * FROM fact_procurement_lines").df()
+
+
+def load_drg_cost_norm(con, frame: pd.DataFrame, matrix_version: str) -> int:
+    """Load an InEK aG-DRG-Report-Browser norm cost matrix into ref_drg_cost_norm."""
+    tagged = frame.assign(matrix_version=matrix_version)
+    return load_frame(con, "ref_drg_cost_norm", tagged)
+
+
+def drg_cost_norm(con, matrix_version: str) -> pd.DataFrame:
+    return con.execute(
+        "SELECT * EXCLUDE (matrix_version) FROM ref_drg_cost_norm WHERE matrix_version = ? ORDER BY drg_code",
+        [matrix_version],
+    ).df()
+
+
+def service_lg_year(con, basis_year: int) -> pd.DataFrame:
+    return con.execute(
+        "SELECT * FROM fact_site_service_year WHERE data_year = ? ORDER BY site_id, service_group_code",
+        [basis_year],
+    ).df()
+
+
+def service_drg_year(con, basis_year: int) -> pd.DataFrame:
+    return con.execute(
+        "SELECT * FROM fact_site_service_drg_year WHERE data_year = ? ORDER BY site_id, service_group_code, drg_code",
+        [basis_year],
+    ).df()
+
+
+def site_resources(con, basis_year: int) -> pd.DataFrame:
+    return con.execute(
+        "SELECT * FROM fact_site_resources WHERE data_year = ? ORDER BY site_id, service_group_code",
+        [basis_year],
+    ).df()
