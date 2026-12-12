@@ -29,12 +29,17 @@ def connect(path: Path | str = ":memory:") -> duckdb.DuckDBPyConnection:
 
 
 def load_frame(con, table: str, frame: pd.DataFrame) -> int:
-    """Insert or replace rows; columns are matched by name."""
-    con.register("_incoming", frame)
+    """Insert or replace rows; columns are matched by name.
+
+    Runs on its own cursor: DuckDB 2.0 refuses register() while the connection holds an unread
+    result (fetchone() leaves one open), so a caller's pending query cannot block the load.
+    """
+    cursor = con.cursor()
     try:
-        con.execute(f"INSERT OR REPLACE INTO {table} BY NAME SELECT * FROM _incoming")
+        cursor.register("_incoming", frame)
+        cursor.execute(f"INSERT OR REPLACE INTO {table} BY NAME SELECT * FROM _incoming").fetchall()
     finally:
-        con.unregister("_incoming")
+        cursor.close()
     return len(frame)
 
 

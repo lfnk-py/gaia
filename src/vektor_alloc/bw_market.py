@@ -307,7 +307,8 @@ def render_cfo_brief(r: dict) -> str:
     return f"""# Executive Brief — Baden-Württemberg Hospital Reform (2027–2030)
 
 **Target Group:** {r['cluster_name']} (`{LAND_BW}`, {len(r['site_names'])} sites)
-**Base Rate Used:** `{_eur2(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Market Source:** `{r['market_source']}`
+**Base Rate Used:** `{_eur2(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Cost Base:** `{r['cost_source']}`
+**Case-Mix Calibration:** `{r['calibration_source']}` | **Market Source:** `{r['market_source']}`
 
 ---
 
@@ -357,7 +358,8 @@ def render_bw_report(r: dict) -> str:
         f"# Vektor-Alloc v0.2 — Baden-Württemberg ({LAND_BW}) Full A/B/C Report",
         "",
         f"**Cluster:** {r['cluster_name']} | **Catalog:** {r['catalog_source']} | "
-        f"**LBFW:** {_eur2(r['lbfw_eur'])} ({r['lbfw_label']}) | **Market Source:** {r['market_source']}",
+        f"**LBFW:** {_eur2(r['lbfw_eur'])} ({r['lbfw_label']}) | **Cost Base:** {r['cost_source']} | "
+        f"**Calibration:** {r['calibration_source']} | **Market Source:** {r['market_source']}",
         "",
         "## 1. Edge Collector v0.2 & Zero-PHI Audit (Workstream C)",
         "",
@@ -507,6 +509,8 @@ def build_dashboard_payload(r: dict) -> dict:
         "lbfw_eur": float(r["lbfw_eur"]),
         "lbfw_label": r["lbfw_label"],
         "catalog_source": r["catalog_source"],
+        "calibration_source": r["calibration_source"],
+        "cost_source": r["cost_source"],
         "market_source": r["market_source"],
         "headline": {
             "worst_case_ebitda_sq_eur": round(float(sq["ebitda_eur"].min()), 2),
@@ -581,11 +585,17 @@ def run_bw_demo(
 
     # Prefer BW-filtered InEK DatenBrowser 2025 export, fallback to national 2025 export
     export = None
+    calibration_source = "Synthetic Zipf mix (no InEK DatenBrowser export found)"
     if inek_folder.exists():
-        export = (
-            datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR, land="Baden-Württemberg")
-            or datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR)
-        )
+        bw_export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR, land="Baden-Württemberg")
+        if bw_export is not None:
+            export = bw_export
+            calibration_source = f"InEK DatenBrowser DE-BW {BASIS_YEAR} ({bw_export.path.name}, {bw_export.cases:,.0f} BW cases)"
+        else:
+            nat_export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR)
+            if nat_export is not None:
+                export = nat_export
+                calibration_source = f"InEK DatenBrowser DE {BASIS_YEAR} ({nat_export.path.name}, {nat_export.cases:,.0f} cases)"
     drg_stats = export.drg if export is not None else None
 
     # 1. Hospital side (synthetic BW cluster cases + § 21 Krankenhausstruktur_Leistungsgruppen)
@@ -700,7 +710,7 @@ def run_bw_demo(
             WHERE data_year = ? AND care_setting = 'INPATIENT' AND NOT is_suppressed
             """,
             [BASIS_YEAR],
-        ).fetchone()[0]
+        ).fetchall()[0][0]
     ) * lbfw_eur
     # German hospital KAG 4-6 medical supply/implant/pharma spend typically runs ~17% of DRG revenue.
     target_supply_spend = max(5_000_000.0, 0.17 * est_cluster_rev)
@@ -732,19 +742,59 @@ def run_bw_demo(
     units_df = warehouse.client_units(con, BASIS_YEAR)
     economics, lg_rules, site_table, _ = synth.consolidation_inputs(units_df, lbfw, seed=19)
 
-    if cost_matrix_path is not None and Path(cost_matrix_path).exists():
-        cm = cost_matrix.read_cost_matrix(Path(cost_matrix_path))
-        warehouse.load_drg_cost_norm(con, cm, Path(cost_matrix_path).stem)
+    resolved_cm = (
+        Path(cost_matrix_path)
+        if cost_matrix_path is not None and Path(cost_matrix_path).exists()
+        else (cost_matrix.find_report_browser_cost_file(inek_folder, department="HA") if inek_folder.exists() else None)
+    )
+    cost_source = "Illustrative LG cost ratios (no InEK Report-Browser cost file found)"
+    if resolved_cm is not None:
+        # 2024 InEK calculation costs scaled ~1.06 to 2026/2027 price level (approx. 2 years hospital inflation)
+        cm = cost_matrix.read_cost_matrix(resolved_cm, inflation_factor=1.06)
+        warehouse.load_drg_cost_norm(con, cm, resolved_cm.stem)
         econ_norm, _ = cost_matrix.build_unit_economics(
             warehouse.service_lg_year(con, BASIS_YEAR),
             warehouse.service_drg_year(con, BASIS_YEAR),
             cost_matrix=cm,
         )
-        economics = economics.drop(columns=["var_cost_per_case", "other_fixed_eur", "or_minutes_per_case"]).merge(
+        merged_e = economics.merge(
             econ_norm[["site_id", "service_group_code", "var_cost_per_case", "other_fixed_eur", "or_minutes_per_case"]],
             on=["site_id", "service_group_code"],
             how="left",
+            suffixes=("_fallback", "_norm"),
         )
+        for col in ("var_cost_per_case", "other_fixed_eur", "or_minutes_per_case"):
+            merged_e[col] = merged_e[f"{col}_norm"].fillna(merged_e[f"{col}_fallback"])
+        economics = merged_e[
+            ["site_id", "service_group_code", "rdrg_per_case", "los_days",
+             "var_cost_per_case", "other_fixed_eur", "or_minutes_per_case"]
+        ].copy()
+
+        # Recompute site OR capacity (82% -> 90% headroom) and site overhead (1-5% starting EBITDA margin)
+        # so physical ceilings and status-quo P&L stay consistent with real InEK norm costs.
+        u_eval = units_df.merge(economics[["site_id", "service_group_code", "var_cost_per_case",
+                                           "other_fixed_eur", "or_minutes_per_case"]],
+                                on=["site_id", "service_group_code"], how="left")
+        or_used = (u_eval["cases"] * u_eval["or_minutes_per_case"]).groupby(u_eval["site_id"]).sum()
+        site_table["or_minutes"] = site_table["site_id"].map(or_used / 0.82 * 0.90)
+
+        by_lg = lg_rules.set_index("service_group_code")
+        rev = (u_eval["sum_vorhalte_br"] + u_eval["sum_rdrg_br"]) * lbfw
+        specs = np.maximum(
+            u_eval["service_group_code"].map(by_lg["min_specialist_fte"]).astype(float),
+            u_eval["cases"] / u_eval["service_group_code"].map(by_lg["cases_per_specialist_fte"]),
+        )
+        contrib = (
+            rev - u_eval["var_cost_per_case"] * u_eval["cases"]
+            - specs * synth.COST_PER_SPECIALIST_FTE_ILLUSTRATIVE
+            - u_eval["other_fixed_eur"]
+        )
+        per_s = pd.DataFrame({"site_id": u_eval["site_id"], "revenue": rev, "contribution": contrib}).groupby("site_id").sum()
+        target_margin = 0.01 + 0.04 * per_s["revenue"] / per_s["revenue"].max()
+        recal_oh = (per_s["contribution"] - target_margin * per_s["revenue"]).clip(lower=0.0)
+        site_table["overhead_eur"] = site_table["site_id"].map(recal_oh).fillna(0.0)
+        site_table["site_closure_cost_eur"] = (site_table["overhead_eur"] * synth.SITE_CLOSURE_COST_SHARE_ILLUSTRATIVE).round(2)
+        cost_source = f"InEK Report-Browser 2024->2026 ex-Pflege ({resolved_cm.name}, x1.06 indexed)"
 
     coord_df = pd.DataFrame([{"site_id": s.site_id, "lat": s.lat, "lon": s.lon, "icu_tier": s.icu_tier} for s in BW_CLUSTER_HELIOS])
     retention = gba_qb.retention_from_coordinates(coord_df, max_road_km=120.0)
@@ -779,6 +829,8 @@ def run_bw_demo(
         "site_cities": site_cities,
         "lg_names": lg_names,
         "catalog_source": catalog_source,
+        "calibration_source": calibration_source,
+        "cost_source": cost_source,
         "lbfw_eur": lbfw,
         "lbfw_label": lbfw_label,
         "market_source": market_source,
