@@ -50,6 +50,10 @@ LG_DRG_PREFIXES = {
     "LG014": ["G23", "H08", "G09", "G24", "G26", "J08"],
     "LG023": ["I47", "I08"],
     "LG024": ["I44", "I43"],
+    "LG025": ["I46", "I47"],
+    "LG026": ["I43", "I44"],
+    "LG028": ["I09", "I10", "I53", "I54"],
+    "LG030": ["K04", "K07"],
     "LG038": ["L64", "L20", "L06", "M02", "L17"],
     "LG039": ["N04", "N07", "N10", "N21", "N25", "N62"],
     "LG042": ["O60", "O01", "O65"],
@@ -371,6 +375,10 @@ LG_ECONOMICS_ILLUSTRATIVE = {
     "LG014": (400, 900_000),
     "LG023": (250, 500_000),
     "LG024": (250, 450_000),
+    "LG025": (180, 550_000),
+    "LG026": (180, 500_000),
+    "LG028": (220, 650_000),
+    "LG030": (250, 400_000),
     "LG038": (400, 500_000),
     "LG039": (400, 400_000),
     "LG042": (350, 900_000),
@@ -387,6 +395,10 @@ LG_OR_MINUTES_ILLUSTRATIVE = {
     "LG014": 70.0,
     "LG023": 105.0,
     "LG024": 100.0,
+    "LG025": 145.0,
+    "LG026": 140.0,
+    "LG028": 120.0,
+    "LG030": 95.0,
     "LG038": 60.0,
     "LG039": 55.0,
     "LG042": 35.0,
@@ -426,14 +438,14 @@ def consolidation_inputs(units: pd.DataFrame, lbfw: float, seed: int = 13):
     revenue_per_case = (units["sum_vorhalte_br"] + units["sum_rdrg_br"]) / units["cases"] * lbfw
     economics = units[["site_id", "service_group_code", "rdrg_per_case", "los_days"]].assign(
         var_cost_per_case=0.45 * revenue_per_case * units["site_id"].map(factor),
-        other_fixed_eur=units["service_group_code"].map(lambda lg: LG_ECONOMICS_ILLUSTRATIVE[lg][1]),
+        other_fixed_eur=units["service_group_code"].map(lambda lg: LG_ECONOMICS_ILLUSTRATIVE.get(lg, (300, 600_000))[1]),
         or_minutes_per_case=units["service_group_code"].map(lambda lg: LG_OR_MINUTES_ILLUSTRATIVE.get(lg, 0.0)),
     )
     statute = anlage1.rules_frame().set_index("service_group_code")
     rules = pd.DataFrame([
         {"service_group_code": lg,
          "min_specialist_fte": statute.loc[lg, "min_specialist_fte"],
-         "cases_per_specialist_fte": LG_ECONOMICS_ILLUSTRATIVE[lg][0],
+         "cases_per_specialist_fte": LG_ECONOMICS_ILLUSTRATIVE.get(lg, (300, 600_000))[0],
          "requires": statute.loc[lg, "site_requirements"] if statute.loc[lg, "site_requirements_enforceable"] else [],
          "required_icu_tier": statute.loc[lg, "required_icu_tier"]}
         for lg in sorted(set(units["service_group_code"]))

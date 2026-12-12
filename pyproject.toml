@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "vektor-alloc"
-version = "0.2.0"
+version = "0.2.3"
 description = "Vorhalte portfolio simulator and procurement price-dispersion scanner for German multi-site hospital groups (v0.2)"
 requires-python = ">=3.11"
 dependencies = [
@@ -23,6 +23,7 @@ vektor-catalog = "vektor_alloc.catalog:main"
 vektor-edge = "vektor_alloc.edge.collector:main"
 vektor-demo = "vektor_alloc.demo:main"
 vektor-demo-bw = "vektor_alloc.bw_market:main"
+vektor-demo-by = "vektor_alloc.stmgp_by:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

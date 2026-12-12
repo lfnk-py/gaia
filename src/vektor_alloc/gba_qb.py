@@ -32,6 +32,11 @@ _BW_PLZ_RANGES = [
     (88000, 89619),
     (97877, 97999),
 ]
+_BY_PLZ_RANGES = [
+    (63700, 63939),
+    (80000, 87999),
+    (90000, 97876),
+]
 _EMERGENCY_TAGS = {
     "Umfassende_Notfallversorgung": "Umfassend",
     "Erweiterte_Notfallversorgung": "Erweitert",
@@ -73,7 +78,7 @@ def _find_float(elem: ET.Element, *candidate_tags: str) -> float | None:
 
 
 def plz_to_land(plz: str | None) -> str | None:
-    """Infer ISO 3166-2 Bundesland code from a 5-digit German PLZ (exact for DE-BW)."""
+    """Infer ISO 3166-2 Bundesland code from a 5-digit German PLZ (DE-BW and DE-BY)."""
     if not plz:
         return None
     digits = re.sub(r"\D", "", str(plz))
@@ -83,6 +88,9 @@ def plz_to_land(plz: str | None) -> str | None:
     for lo, hi in _BW_PLZ_RANGES:
         if lo <= code <= hi:
             return "DE-BW"
+    for lo, hi in _BY_PLZ_RANGES:
+        if lo <= code <= hi:
+            return "DE-BY"
     return None
 
 
@@ -118,6 +126,8 @@ def parse_qb_xml(path: Path) -> dict:
     land_raw = _find_text(root, "Bundesland", "Land")
     if land_raw and "baden" in land_raw.lower():
         region_code = "DE-BW"
+    elif land_raw and "bayern" in land_raw.lower():
+        region_code = "DE-BY"
     elif land_raw and land_raw.upper().startswith("DE-"):
         region_code = land_raw.upper()
     else:

@@ -304,9 +304,16 @@ def render_cfo_brief(r: dict) -> str:
         human = [_human_unit_label(u, site_cities, lg_names) for u in (added if added else units)]
         move_bullets.append(f"* **Move {row.closures} — {', '.join(human)}:** Cumulative worst-case EBITDA gain **+{_eur(row.gain_eur)}/yr**")
 
-    return f"""# Executive Brief — Baden-Württemberg Hospital Reform (2027–2030)
+    land_code = r.get("land", LAND_BW)
+    land_name = r.get("land_name", "Baden-Württemberg")
+    transition_note = r.get("transition_note", "Decisions due before **30.06.2027** transition end")
+    geo_note = r.get(
+        "geography_note",
+        "across Black Forest / Lake Constance driving-distance retention limits (Überlingen stays insulated across the >120 km ridge)",
+    )
+    return f"""# Executive Brief — {land_name} Hospital Reform (2027–2030)
 
-**Target Group:** {r['cluster_name']} (`{LAND_BW}`, {len(r['site_names'])} sites)
+**Target Group:** {r['cluster_name']} (`{land_code}`, {len(r['site_names'])} sites)
 **Base Rate Used:** `{_eur2(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Cost Base:** `{r['cost_source']}`
 **Case-Mix Calibration:** `{r['calibration_source']}` | **Market Source:** `{r['market_source']}`
 
@@ -316,7 +323,7 @@ def render_cfo_brief(r: dict) -> str:
 
 | Lever | Impact / Exposure | Timing |
 |---|---:|---|
-| **1. Portfolio Restructuring Upside** | **+{_eur(ebitda_lift)} / year** (worst-case EBITDA) | Decisions due before **30.06.2027** transition end |
+| **1. Portfolio Restructuring Upside** | **+{_eur(ebitda_lift)} / year** (worst-case EBITDA) | {transition_note} |
 | **2. Immediate Procurement Payback** | **+{_eur(p['recoverable_eur'])} / year** ({p['recoverable_pct_of_benchmarked']:.1%} of spend) | **90-day cash recovery** (funds reform work in 2027) |
 | **3. Unhedged Downside Risks** | **{_eur(p05_mc)}** competitor shock + **-{_eur(ss['total_short_stay_exposure_eur'])}** short-stay carve-out | 2027 same-day EBM + 2028 *Kurzzeitfallpauschalen* & *Vorhalte* convergence |
 
@@ -326,13 +333,13 @@ def render_cfo_brief(r: dict) -> str:
 
 {chr(10).join(move_bullets) if move_bullets else "* No profitable closures under current constraints."}
 
-* **Full optimal plan** moves worst-case EBITDA from **{_eur(worst_sq)}** to **{_eur(worst_pr)}** across Black Forest / Lake Constance driving-distance retention limits (Überlingen stays insulated across the >120 km ridge).
-* **Full-site impact:** {", ".join(site_names.get(s, s) for s in closed_sites) if closed_sites else "All 4 sites remain open with specialized profiles."}
+* **Full optimal plan** moves worst-case EBITDA from **{_eur(worst_sq)}** to **{_eur(worst_pr)}** {geo_note}.
+* **Full-site impact:** {", ".join(site_names.get(s, s) for s in closed_sites) if closed_sites else f"All {len(r['site_names'])} sites remain open with specialized profiles."}
 
 ## Why Zero-IT-Friction Deployment Works Today
 
 * **Zero patient data leaves your hospital:** Our local edge collector strips all patient identifiers inside your network and ships only `k >= 5` anonymised aggregates (outside § 393 SGB V / BSI C5 and outside EU MDR).
-* **Ready for Feb 28, 2027:** The day InEK publishes Baden-Württemberg's official 2027 *Vorhaltevolumen*, our ingestion hook swaps proxy competitor shares for exact statutory market shares in under 60 seconds.
+* **Ready for Feb 28, 2027:** The day InEK publishes {land_name}'s official 2027 *Vorhaltevolumen*, our ingestion hook swaps proxy competitor shares for exact statutory market shares in under 60 seconds.
 """
 
 
@@ -355,7 +362,7 @@ def render_bw_report(r: dict) -> str:
     ret_tbl = r["retention"]
 
     lines = [
-        f"# Vektor-Alloc v0.2 — Baden-Württemberg ({LAND_BW}) Full A/B/C Report",
+        f"# Vektor-Alloc v0.2 — {r.get('land_name', 'Baden-Württemberg')} ({r.get('land', LAND_BW)}) Full A/B/C Report",
         "",
         f"**Cluster:** {r['cluster_name']} | **Catalog:** {r['catalog_source']} | "
         f"**LBFW:** {_eur2(r['lbfw_eur'])} ({r['lbfw_label']}) | **Cost Base:** {r['cost_source']} | "
@@ -370,7 +377,7 @@ def render_bw_report(r: dict) -> str:
         "",
         f"DPO review specification written to `{r['dpo_memo_path'].name}`.",
         "",
-        "## 2. Baden-Württemberg Geographic Retention & Vorhalte 2027–2030 (Workstream B)",
+        f"## 2. {r.get('land_name', 'Baden-Württemberg')} Geographic Retention & Vorhalte 2027–2030 (Workstream B)",
         "",
         "Road-adjusted inter-site distances (Haversine x 1.28; pairs >120 km blocked):",
         "",
@@ -451,7 +458,7 @@ def build_dashboard_payload(r: dict) -> dict:
     per_site_by_id = r["per_site"].set_index("site_id")
 
     sites_out = []
-    for s in BW_CLUSTER_HELIOS:
+    for s in r.get("sites_spec", BW_CLUSTER_HELIOS):
         cap = cap_by_site.loc[s.site_id] if s.site_id in cap_by_site.index else None
         ps = per_site_by_id.loc[s.site_id] if s.site_id in per_site_by_id.index else None
         sites_out.append({
@@ -505,7 +512,8 @@ def build_dashboard_payload(r: dict) -> dict:
     return {
         "schema": "vektor-bw-dashboard-v0.2",
         "cluster_name": r["cluster_name"],
-        "land": LAND_BW,
+        "land": r.get("land", LAND_BW),
+        "land_name": r.get("land_name", "Baden-Württemberg"),
         "lbfw_eur": float(r["lbfw_eur"]),
         "lbfw_label": r["lbfw_label"],
         "catalog_source": r["catalog_source"],
@@ -562,35 +570,43 @@ def build_dashboard_payload(r: dict) -> dict:
     }
 
 
-def run_bw_demo(
+def run_state_demo(
+    *,
     workdir: Path,
+    land: str,
+    land_name: str,
+    cluster_name: str,
+    group_id: str,
+    sites_spec: list[BwSiteProfile],
+    lbfw_eur: float,
+    lbfw_label: str,
+    file_prefix: str,
+    transition_note: str,
+    geography_note: str,
     inek_dir: Path | None = None,
-    lbfw_mode: str = "2026_official",
     cost_matrix_path: Path | None = None,
     inek_pub_path: Path | None = None,
     gba_dir: Path | None = None,
+    extra_market_note: str = "",
+    max_road_km: float = 120.0,
+    seed: int = 19,
 ) -> dict:
-    """Run the complete A + B + C Baden-Württemberg pipeline end-to-end."""
+    """Federal state-agnostic A + B + C pipeline shared by Baden-Württemberg (DE-BW), Bayern (DE-BY), etc."""
     workdir = Path(workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     inek_folder = Path(inek_dir) if inek_dir else PROJECT_ROOT.parent / "hospitaldata"
-    lbfw_eur = LBFW_BW_2027_PROJECTED if lbfw_mode == "2027_projected" else LBFW_BW_2026_OFFICIAL
-    lbfw_label = (
-        "2027 projected (+3.55% Orientierungswert)" if lbfw_mode == "2027_projected"
-        else "2026 official BW LBFW (KGSH)"
-    )
 
     ha_csv, ba_csv, catalog_source = _prepare_catalogs(inek_folder, workdir)
     catalog = load_catalog_csv(ha_csv)
 
-    # Prefer BW-filtered InEK DatenBrowser 2025 export, fallback to national 2025 export
+    # Prefer state-filtered InEK DatenBrowser 2025 export, fallback to national 2025 export
     export = None
     calibration_source = "Synthetic Zipf mix (no InEK DatenBrowser export found)"
     if inek_folder.exists():
-        bw_export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR, land="Baden-Württemberg")
-        if bw_export is not None:
-            export = bw_export
-            calibration_source = f"InEK DatenBrowser DE-BW {BASIS_YEAR} ({bw_export.path.name}, {bw_export.cases:,.0f} BW cases)"
+        state_export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR, land=land_name)
+        if state_export is not None:
+            export = state_export
+            calibration_source = f"InEK DatenBrowser {land} {BASIS_YEAR} ({state_export.path.name}, {state_export.cases:,.0f} {land} cases)"
         else:
             nat_export = datenbrowser.find_full_year_export(inek_folder, BASIS_YEAR)
             if nat_export is not None:
@@ -598,15 +614,15 @@ def run_bw_demo(
                 calibration_source = f"InEK DatenBrowser DE {BASIS_YEAR} ({nat_export.path.name}, {nat_export.cases:,.0f} cases)"
     drg_stats = export.drg if export is not None else None
 
-    # 1. Hospital side (synthetic BW cluster cases + § 21 Krankenhausstruktur_Leistungsgruppen)
-    profiles = [synth.SiteProfile(s.site_id, s.name, s.lg_cases) for s in BW_CLUSTER_HELIOS]
+    # 1. Hospital side (synthetic cluster cases + § 21 Krankenhausstruktur_Leistungsgruppen)
+    profiles = [synth.SiteProfile(s.site_id, s.name, s.lg_cases) for s in sites_spec]
     hospital_dir = workdir / "hospital_side"
-    fall_rows, grouping_rows, _ = synth.group_cases(catalog, profiles, year=BASIS_YEAR, seed=19, drg_stats=drg_stats)
+    fall_rows, grouping_rows, _ = synth.group_cases(catalog, profiles, year=BASIS_YEAR, seed=seed, drg_stats=drg_stats)
     synth.write_rows(hospital_dir / "Fall.csv", synth.FALL_HEADER, fall_rows)
     synth.write_rows(hospital_dir / "grouping.csv", synth.GROUPING_HEADER, grouping_rows)
-    lg_struct_csv = _write_lg_structure_csv(hospital_dir / "Krankenhausstruktur_Leistungsgruppen.csv", BW_CLUSTER_HELIOS)
+    lg_struct_csv = _write_lg_structure_csv(hospital_dir / "Krankenhausstruktur_Leistungsgruppen.csv", sites_spec)
 
-    # 2. Edge Collector v0.2 (stay_bucket + optional BA catalog + LG structure + DPO memo)
+    # 2. Edge Collector v0.2
     edge_out = workdir / "edge_out"
     collector_run = run_collector(
         hospital_dir / "Fall.csv",
@@ -620,12 +636,12 @@ def run_bw_demo(
     )
     dpo_memo_path = edge_out / "dpo_anonymization_memo.md"
     dpo_memo_path.write_text(
-        render_dpo_memo(collector_run.manifest, organization="Helios Cluster Schwarzwald-Bodensee (DE-BW)"),
+        render_dpo_memo(collector_run.manifest, organization=cluster_name),
         encoding="utf-8",
     )
 
     # 3. Warehouse
-    db_path = workdir / "warehouse_bw.duckdb"
+    db_path = workdir / f"warehouse_{file_prefix}.duckdb"
     for leftover in (db_path, db_path.with_name(db_path.name + ".wal")):
         if leftover.exists():
             leftover.unlink()
@@ -633,9 +649,9 @@ def run_bw_demo(
     warehouse.load_service_groups(con)
     warehouse.load_drg_catalog(con, ha_csv, "aG-DRG 2027 HA")
     warehouse.load_edge_outputs(con, edge_out)
-    lg_structure_rows = warehouse.load_lg_structure(con, edge_out, LAND_BW, TARGET_YEAR)
+    lg_structure_rows = warehouse.load_lg_structure(con, edge_out, land, TARGET_YEAR)
 
-    client_ids = {s.site_id for s in BW_CLUSTER_HELIOS}
+    client_ids = {s.site_id for s in sites_spec}
     client_basis = con.execute(
         """
         SELECT site_id, service_group_code, CAST(valued_case_count AS DOUBLE) AS cases, sum_vorhalte_br AS sum_vbr
@@ -645,62 +661,65 @@ def run_bw_demo(
         [BASIS_YEAR],
     ).df()
 
-    # Load real post-Feb-28 InEK publication if supplied; otherwise synthetic BW competitor topology
+    tag = file_prefix.upper()
     if inek_pub_path is not None and Path(inek_pub_path).exists():
         pub = inek_pub.read_inek_publication(
             Path(inek_pub_path),
             target_year=TARGET_YEAR,
             basis_data_year=BASIS_YEAR,
-            default_land=LAND_BW,
-            land_filter=LAND_BW,
+            default_land=land,
+            land_filter=land,
             client_site_ids=client_ids,
         )
         warehouse.load_frame(con, "dim_site", pub.sites)
         warehouse.load_inek_publication(con, pub.assignments, pub.site_basis, pub.land_volumes)
         market_source = f"INEK_PUBLICATION ({Path(inek_pub_path).name})"
     else:
-        market_rows, pot_rows = synth.external_market(client_basis, LAND_BW, seed=29, pool_size=28)
+        market_rows, pot_rows = synth.external_market(client_basis, land, seed=seed + 10, pool_size=28)
         externals = sorted(set(market_rows.loc[~market_rows["is_client"], "site_id"]))
         dim_rows = [
             {
-                "site_id": s.site_id, "site_name": s.name, "group_id": "HELIOS-BW-CLUSTER",
-                "is_client": True, "region_code": LAND_BW, "emergency_tier": s.emergency_tier,
+                "site_id": s.site_id, "site_name": s.name, "group_id": group_id,
+                "is_client": True, "region_code": land, "emergency_tier": s.emergency_tier,
                 "icu_tier": s.icu_tier, "data_source": "EDGE_S21", "valid_from": date(TARGET_YEAR, 1, 1),
             }
-            for s in BW_CLUSTER_HELIOS
+            for s in sites_spec
         ] + [
             {
-                "site_id": ext_id, "site_name": f"BW-Wettbewerber {ext_id[-2:]}",
-                "group_id": f"BW-EXT-{ext_id[-2:]}", "is_client": False, "region_code": LAND_BW,
-                "data_source": "SYNTHETIC_BW_PROXY", "valid_from": date(TARGET_YEAR, 1, 1),
+                "site_id": ext_id, "site_name": f"{tag}-Wettbewerber {ext_id[-2:]}",
+                "group_id": f"{tag}-EXT-{ext_id[-2:]}", "is_client": False, "region_code": land,
+                "data_source": f"SYNTHETIC_{tag}_PROXY", "valid_from": date(TARGET_YEAR, 1, 1),
             }
             for ext_id in externals
         ]
         warehouse.load_frame(con, "dim_site", pd.DataFrame(dim_rows))
         warehouse.load_frame(
             con, "ref_lg_assignment",
-            market_rows.assign(target_year=TARGET_YEAR, source="SYNTHETIC_BW_PROXY")[
+            market_rows.assign(target_year=TARGET_YEAR, source=f"SYNTHETIC_{tag}_PROXY")[
                 ["land", "target_year", "site_id", "service_group_code", "assigned", "plan_cases", "source"]
             ],
         )
         ext = market_rows[~market_rows["is_client"]]
         warehouse.load_frame(con, "ref_site_lg_basis", pd.DataFrame({
-            "land": LAND_BW, "data_year": BASIS_YEAR, "site_id": ext["site_id"],
+            "land": land, "data_year": BASIS_YEAR, "site_id": ext["site_id"],
             "service_group_code": ext["service_group_code"], "case_count": ext["cases_prev"],
-            "sum_vorhalte_br": ext["vbr_prev"], "source": "SYNTHETIC_BW_PROXY",
+            "sum_vorhalte_br": ext["vbr_prev"], "source": f"SYNTHETIC_{tag}_PROXY",
         }))
         warehouse.load_frame(con, "ref_land_lg_volume", pot_rows.rename(columns={"pot_vbr": "vorhaltevolumen_br"}).assign(
-            target_year=TARGET_YEAR, basis_data_year=2024, source="SYNTHETIC_BW_PROXY"
+            target_year=TARGET_YEAR, basis_data_year=2024, source=f"SYNTHETIC_{tag}_PROXY"
         ))
-        market_source = "SYNTHETIC_BW_PROXY (ready for Feb-28 InEK drop via --inek-pub)"
+        market_source = f"SYNTHETIC_{tag}_PROXY (ready for Feb-28 InEK drop via --inek-pub)"
+
+    if extra_market_note:
+        market_source += f" | {extra_market_note}"
 
     if gba_dir is not None and Path(gba_dir).exists():
-        gba_sites = gba_qb.load_qb_directory(Path(gba_dir), region_code=LAND_BW)
+        gba_sites = gba_qb.load_qb_directory(Path(gba_dir), region_code=land)
         if len(gba_sites):
-            market_source += f" + G-BA XML ({len(gba_sites)} BW sites)"
+            market_source += f" + G-BA XML ({len(gba_sites)} {tag} sites)"
 
     warehouse.load_frame(con, "ref_land_base_rate", pd.DataFrame(
-        [{"land": LAND_BW, "year": TARGET_YEAR, "lbfw_eur": lbfw_eur, "source": lbfw_label}]
+        [{"land": land, "year": TARGET_YEAR, "lbfw_eur": lbfw_eur, "source": lbfw_label}]
     ))
     est_cluster_rev = float(
         con.execute(
@@ -712,18 +731,17 @@ def run_bw_demo(
             [BASIS_YEAR],
         ).fetchall()[0][0]
     ) * lbfw_eur
-    # German hospital KAG 4-6 medical supply/implant/pharma spend typically runs ~17% of DRG revenue.
     target_supply_spend = max(5_000_000.0, 0.17 * est_cluster_rev)
     warehouse.load_frame(
         con,
         "fact_procurement_lines",
-        synth.procurement_lines([s.site_id for s in BW_CLUSTER_HELIOS], seed=17, target_spend_eur=target_supply_spend),
+        synth.procurement_lines([s.site_id for s in sites_spec], seed=seed - 2, target_spend_eur=target_supply_spend),
     )
 
     # 4. Engine F + Short-Stay Shock
-    market = warehouse.market(con, LAND_BW, TARGET_YEAR, BASIS_YEAR)
-    pots = warehouse.pots(con, LAND_BW, TARGET_YEAR)
-    lbfw = warehouse.base_rate(con, LAND_BW, TARGET_YEAR)
+    market = warehouse.market(con, land, TARGET_YEAR, BASIS_YEAR)
+    pots = warehouse.pots(con, land, TARGET_YEAR)
+    lbfw = warehouse.base_rate(con, land, TARGET_YEAR)
     alloc = engine_f.allocate(market, pots, lbfw)
     client = alloc[alloc["is_client"]]
     per_site = client.groupby("site_id", as_index=False).agg(
@@ -738,9 +756,9 @@ def run_bw_demo(
     stay_df = warehouse.stay_buckets(con, BASIS_YEAR)
     ss_detail, ss_totals = short_stay_shock(stay_df, lbfw)
 
-    # 5. Consolidation Optimiser (Real BW coordinates retention + Sprint 2A constraints + optional Cost Matrix)
+    # 5. Consolidation Optimiser (Real coordinates retention + Sprint 2A constraints + InEK Cost Matrix)
     units_df = warehouse.client_units(con, BASIS_YEAR)
-    economics, lg_rules, site_table, _ = synth.consolidation_inputs(units_df, lbfw, seed=19)
+    economics, lg_rules, site_table, _ = synth.consolidation_inputs(units_df, lbfw, seed=seed)
 
     resolved_cm = (
         Path(cost_matrix_path)
@@ -749,7 +767,6 @@ def run_bw_demo(
     )
     cost_source = "Illustrative LG cost ratios (no InEK Report-Browser cost file found)"
     if resolved_cm is not None:
-        # 2024 InEK calculation costs scaled ~1.06 to 2026/2027 price level (approx. 2 years hospital inflation)
         cm = cost_matrix.read_cost_matrix(resolved_cm, inflation_factor=1.06)
         warehouse.load_drg_cost_norm(con, cm, resolved_cm.stem)
         econ_norm, _ = cost_matrix.build_unit_economics(
@@ -770,8 +787,6 @@ def run_bw_demo(
              "var_cost_per_case", "other_fixed_eur", "or_minutes_per_case"]
         ].copy()
 
-        # Recompute site OR capacity (82% -> 90% headroom) and site overhead (1-5% starting EBITDA margin)
-        # so physical ceilings and status-quo P&L stay consistent with real InEK norm costs.
         u_eval = units_df.merge(economics[["site_id", "service_group_code", "var_cost_per_case",
                                            "other_fixed_eur", "or_minutes_per_case"]],
                                 on=["site_id", "service_group_code"], how="left")
@@ -796,8 +811,8 @@ def run_bw_demo(
         site_table["site_closure_cost_eur"] = (site_table["overhead_eur"] * synth.SITE_CLOSURE_COST_SHARE_ILLUSTRATIVE).round(2)
         cost_source = f"InEK Report-Browser 2024->2026 ex-Pflege ({resolved_cm.name}, x1.06 indexed)"
 
-    coord_df = pd.DataFrame([{"site_id": s.site_id, "lat": s.lat, "lon": s.lon, "icu_tier": s.icu_tier} for s in BW_CLUSTER_HELIOS])
-    retention = gba_qb.retention_from_coordinates(coord_df, max_road_km=120.0)
+    coord_df = pd.DataFrame([{"site_id": s.site_id, "lat": s.lat, "lon": s.lon, "icu_tier": s.icu_tier} for s in sites_spec])
+    retention = gba_qb.retention_from_coordinates(coord_df, max_road_km=max_road_km)
     site_table["icu_tier"] = site_table["site_id"].map(dict(zip(coord_df["site_id"], coord_df["icu_tier"])))
 
     portfolio = market.loc[market["is_client"] & market["assigned"], ["site_id", "service_group_code"]]
@@ -820,12 +835,17 @@ def run_bw_demo(
     p_summary = engine_p.summary(site_tbl, product_tbl, excluded)
     con.close()
 
-    site_cities = {s.site_id: s.city for s in BW_CLUSTER_HELIOS}
+    site_cities = {s.site_id: s.city for s in sites_spec}
     lg_names = _lg_names()
 
     results = {
-        "cluster_name": "Helios Cluster Schwarzwald-Bodensee (DE-BW)",
-        "site_names": {s.site_id: s.name for s in BW_CLUSTER_HELIOS},
+        "land": land,
+        "land_name": land_name,
+        "sites_spec": sites_spec,
+        "transition_note": transition_note,
+        "geography_note": geography_note,
+        "cluster_name": cluster_name,
+        "site_names": {s.site_id: s.name for s in sites_spec},
         "site_cities": site_cities,
         "lg_names": lg_names,
         "catalog_source": catalog_source,
@@ -856,12 +876,47 @@ def run_bw_demo(
     }
 
     dashboard_payload = build_dashboard_payload(results)
-    (workdir / "bw_cfo_brief.md").write_text(render_cfo_brief(results), encoding="utf-8")
-    (workdir / "bw_report.md").write_text(render_bw_report(results), encoding="utf-8")
-    (workdir / "bw_dashboard_data.json").write_text(
+    (workdir / f"{file_prefix}_cfo_brief.md").write_text(render_cfo_brief(results), encoding="utf-8")
+    (workdir / f"{file_prefix}_report.md").write_text(render_bw_report(results), encoding="utf-8")
+    (workdir / f"{file_prefix}_dashboard_data.json").write_text(
         json.dumps(dashboard_payload, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     return results
+
+
+def run_bw_demo(
+    workdir: Path,
+    inek_dir: Path | None = None,
+    lbfw_mode: str = "2026_official",
+    cost_matrix_path: Path | None = None,
+    inek_pub_path: Path | None = None,
+    gba_dir: Path | None = None,
+) -> dict:
+    """Run the complete A + B + C Baden-Württemberg pipeline end-to-end."""
+    lbfw_eur = LBFW_BW_2027_PROJECTED if lbfw_mode == "2027_projected" else LBFW_BW_2026_OFFICIAL
+    lbfw_label = (
+        "2027 projected (+3.55% Orientierungswert)" if lbfw_mode == "2027_projected"
+        else "2026 official BW LBFW (KGSH)"
+    )
+    return run_state_demo(
+        workdir=workdir,
+        land=LAND_BW,
+        land_name="Baden-Württemberg",
+        cluster_name="Helios Cluster Schwarzwald-Bodensee (DE-BW)",
+        group_id="HELIOS-BW-CLUSTER",
+        sites_spec=BW_CLUSTER_HELIOS,
+        lbfw_eur=lbfw_eur,
+        lbfw_label=lbfw_label,
+        file_prefix="bw",
+        transition_note="Decisions due before **30.06.2027** transition end",
+        geography_note="across Black Forest / Lake Constance driving-distance retention limits (Überlingen stays insulated across the >120 km ridge)",
+        inek_dir=inek_dir,
+        cost_matrix_path=cost_matrix_path,
+        inek_pub_path=inek_pub_path,
+        gba_dir=gba_dir,
+        max_road_km=120.0,
+        seed=19,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
