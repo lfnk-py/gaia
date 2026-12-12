@@ -101,75 +101,160 @@ def _resolve_sheet(path: Path, department: str) -> str:
         wb.close()
 
 
-def read_full_catalog(path: Path, department: str = "HA") -> dict[str, dict]:
-    """Fallpauschalenkatalog 2027, sheet Hauptabteilungen or Belegabteilungen.
+def _norm_header(cell) -> str:
+    return " ".join(str(cell or "").replace("-\n", "").replace("\n", " ").split()).lower()
 
-    Note: In the Belegabteilungen sheet, column 3 holds the standard BA Bewertungsrelation
-    (without Beleghebamme/Beleganästhesist) and remaining LOS/deduction columns follow the
-    same trailing layout (mvwd, ugvd_first, ugvd_day, ogvd_first, ogvd_day, transfer_day, flag).
+
+def _detect_full_cols(rows: list[tuple], department: str) -> dict[str, int]:
+    """Detect column indices from the printed InEK Fallpauschalenkatalog header row.
+
+    Falls back to standard HA/BA positional indices if a minimal test sheet has no header row.
     """
+    for row in rows[:15]:
+        norm = [_norm_header(c) for c in row]
+        if any(h == "drg" for h in norm) and any("mittlere" in h and "verweildauer" in h for h in norm):
+            col: dict[str, int] = {}
+            for i, h in enumerate(norm):
+                if h == "drg" and "drg" not in col:
+                    col["drg"] = i
+                elif "parti" in h and "partition" not in col:
+                    col["partition"] = i
+                elif "bezeichnung" in h and "label" not in col:
+                    col["label"] = i
+                elif "bewertungsrelation" in h and "pro tag" not in h and "br" not in col:
+                    # First inlier weight column: Hauptabteilung (HA) or Belegoperateur (BA)
+                    col["br"] = i
+                elif "mittlere" in h and "verweildauer" in h and "mvwd" not in col:
+                    col["mvwd"] = i
+                elif "untere" in h and "erster tag" in h and "ugvd_first_day" not in col:
+                    col["ugvd_first_day"] = i
+                elif "untere" in h and ("pro tag" in h or "bewertungs" in h) and "ugvd_br_day" not in col:
+                    col["ugvd_br_day"] = i
+                elif "obere" in h and "erster tag" in h and "ogvd_first_day" not in col:
+                    col["ogvd_first_day"] = i
+                elif "obere" in h and ("pro tag" in h or "bewertungs" in h) and "ogvd_br_day" not in col:
+                    col["ogvd_br_day"] = i
+                elif "verlegung" in h and ("abschlag" in h or "pro tag" in h) and "transfer_br_day" not in col:
+                    col["transfer_br_day"] = i
+                elif "ausnahme" in h or ("verlegung" in h and "fallpauschale" in h):
+                    col["is_transfer_drg"] = i
+            if "mvwd" in col:
+                m = col["mvwd"]
+                col.setdefault("drg", 0)
+                col.setdefault("partition", 1)
+                col.setdefault("label", 2)
+                col.setdefault("br", 3)
+                col.setdefault("ugvd_first_day", m + 1)
+                col.setdefault("ugvd_br_day", m + 2)
+                col.setdefault("ogvd_first_day", m + 3)
+                col.setdefault("ogvd_br_day", m + 4)
+                col.setdefault("transfer_br_day", m + 5)
+                col.setdefault("is_transfer_drg", m + 6)
+                return col
+
+    # Fallback for headerless synthetic test sheets
+    mvwd_idx = 5 if department.upper() == "HA" else 5
+    return {
+        "drg": 0, "partition": 1, "label": 2, "br": 3, "mvwd": mvwd_idx,
+        "ugvd_first_day": mvwd_idx + 1, "ugvd_br_day": mvwd_idx + 2,
+        "ogvd_first_day": mvwd_idx + 3, "ogvd_br_day": mvwd_idx + 4,
+        "transfer_br_day": mvwd_idx + 5, "is_transfer_drg": mvwd_idx + 6,
+    }
+
+
+def _detect_split_cols(rows: list[tuple]) -> dict[str, int]:
+    """Detect column indices from the printed InEK Zerlegter Fallpauschalenkatalog header row.
+
+    Handles both Hauptabteilungen (2 inlier pairs -> UGVD starts at col 8) and
+    Belegabteilungen (4 inlier pairs -> UGVD starts at col 12).
+    """
+    for row in rows[:15]:
+        norm = [_norm_header(c) for c in row]
+        if any(h == "drg" for h in norm) and any("vorhalte" in h for h in norm):
+            col: dict[str, int] = {}
+            for i, h in enumerate(norm):
+                if h == "mdc" and "mdc" not in col:
+                    col["mdc"] = i
+                elif h == "drg" and "drg" not in col:
+                    col["drg"] = i
+                elif "untere" in h and "vorhalte" in h and "ugvd_vorhalte_br_day" not in col:
+                    col["ugvd_vorhalte_br_day"] = i
+                elif "untere" in h and "rdrg" in h and "ugvd_rdrg_br_day" not in col:
+                    col["ugvd_rdrg_br_day"] = i
+                elif "obere" in h and "vorhalte" in h and "ogvd_vorhalte_br_day" not in col:
+                    col["ogvd_vorhalte_br_day"] = i
+                elif "obere" in h and "rdrg" in h and "ogvd_rdrg_br_day" not in col:
+                    col["ogvd_rdrg_br_day"] = i
+                elif "verlegung" in h and "vorhalte" in h and "transfer_vorhalte_br_day" not in col:
+                    col["transfer_vorhalte_br_day"] = i
+                elif "verlegung" in h and "rdrg" in h and "transfer_rdrg_br_day" not in col:
+                    col["transfer_rdrg_br_day"] = i
+                elif "vorhalte" in h and "vorhalte_br" not in col:
+                    col["vorhalte_br"] = i
+                elif "rdrg" in h and "rdrg_br" not in col:
+                    col["rdrg_br"] = i
+            if "drg" in col and "vorhalte_br" in col and "rdrg_br" in col:
+                col.setdefault("mdc", 0)
+                return col
+
+    # Fallback for headerless synthetic test sheets
+    return {
+        "mdc": 0, "drg": 1, "vorhalte_br": 4, "rdrg_br": 5,
+        "ugvd_vorhalte_br_day": 8, "ugvd_rdrg_br_day": 9,
+        "ogvd_vorhalte_br_day": 10, "ogvd_rdrg_br_day": 11,
+        "transfer_vorhalte_br_day": 12, "transfer_rdrg_br_day": 13,
+    }
+
+
+def _cell(row: tuple, idx: int | None):
+    return row[idx] if idx is not None and idx < len(row) else None
+
+
+def read_full_catalog(path: Path, department: str = "HA") -> dict[str, dict]:
+    """Fallpauschalenkatalog 2027, sheet Hauptabteilungen or Belegabteilungen."""
     sheet = _resolve_sheet(path, department)
+    rows = _sheet_rows(path, sheet)
+    col = _detect_full_cols(rows, department)
     entries: dict[str, dict] = {}
-    for row in _sheet_rows(path, sheet):
-        code = _text(row[0])
+    for row in rows:
+        code = _text(_cell(row, col["drg"]))
         if not DRG_RE.match(code):
             continue  # title, header, numbering and MDC heading rows
-        if department.upper() == "HA":
-            entries[code] = {
-                "partition": _text(row[1]),
-                "label": _text(row[2]),
-                "br_ha": _num(row[3]),
-                "mvwd": _num(row[5]),
-                "ugvd_first_day": _int(row[6]),
-                "ugvd_br_day": _num(row[7]),
-                "ogvd_first_day": _int(row[8]),
-                "ogvd_br_day": _num(row[9]),
-                "transfer_br_day": _num(row[10]),
-                "is_transfer_drg": _text(row[11]).lower() == "x",
-            }
-        else:
-            # Belegabteilungen sheet may carry extra BA columns (Hebamme/Anästhesist) before mvwd.
-            # Anchor mvwd..is_transfer_drg from the standard 12-column or 15-column layout cleanly.
-            offset = 0 if len(row) <= 12 else (len(row) - 12)
-            # Detect whether col 5 looks like mvwd (or shifted right by extra BA weight cols)
-            mvwd_idx = 5 if len(row) <= 12 else (5 + offset if _num(row[5 + offset]) is not None else 5)
-            # InEK printed BA sheet: cols 0=DRG,1=Part,2=Label,3=BR_BA,4=BR_Heb,5=BR_Anae,6=BR_Both,7=MVWD...
-            # Check if col 11 is transfer flag or col 14/15 is transfer flag
-            if len(row) >= 15 and _text(row[14]).lower() in {"x", "", "-"} and _num(row[7]) is not None:
-                mvwd_idx = 7
-            entries[code] = {
-                "partition": _text(row[1]),
-                "label": _text(row[2]),
-                "br_ha": _num(row[3]),
-                "mvwd": _num(row[mvwd_idx]) if mvwd_idx < len(row) else None,
-                "ugvd_first_day": _int(row[mvwd_idx + 1]) if mvwd_idx + 1 < len(row) else None,
-                "ugvd_br_day": _num(row[mvwd_idx + 2]) if mvwd_idx + 2 < len(row) else None,
-                "ogvd_first_day": _int(row[mvwd_idx + 3]) if mvwd_idx + 3 < len(row) else None,
-                "ogvd_br_day": _num(row[mvwd_idx + 4]) if mvwd_idx + 4 < len(row) else None,
-                "transfer_br_day": _num(row[mvwd_idx + 5]) if mvwd_idx + 5 < len(row) else None,
-                "is_transfer_drg": (_text(row[mvwd_idx + 6]).lower() == "x") if mvwd_idx + 6 < len(row) else False,
-            }
+        entries[code] = {
+            "partition": _text(_cell(row, col["partition"])),
+            "label": _text(_cell(row, col["label"])),
+            "br_ha": _num(_cell(row, col["br"])),
+            "mvwd": _num(_cell(row, col["mvwd"])),
+            "ugvd_first_day": _int(_cell(row, col["ugvd_first_day"])),
+            "ugvd_br_day": _num(_cell(row, col["ugvd_br_day"])),
+            "ogvd_first_day": _int(_cell(row, col["ogvd_first_day"])),
+            "ogvd_br_day": _num(_cell(row, col["ogvd_br_day"])),
+            "transfer_br_day": _num(_cell(row, col["transfer_br_day"])),
+            "is_transfer_drg": _text(_cell(row, col.get("is_transfer_drg"))).lower() == "x",
+        }
     return entries
 
 
 def read_split_catalog(path: Path, department: str = "HA") -> dict[str, dict]:
     """Zerlegter Fallpauschalenkatalog 2027, sheet Hauptabteilungen or Belegabteilungen."""
     sheet = _resolve_sheet(path, department)
+    rows = _sheet_rows(path, sheet)
+    col = _detect_split_cols(rows)
     entries: dict[str, dict] = {}
-    for row in _sheet_rows(path, sheet):
-        code = _text(row[1]) if len(row) > 1 else ""
+    for row in rows:
+        code = _text(_cell(row, col["drg"]))
         if not DRG_RE.match(code):
             continue
         entries[code] = {
-            "mdc": _text(row[0]),
-            "vorhalte_br": _num(row[4]),
-            "rdrg_br": _num(row[5]),
-            "ugvd_vorhalte_br_day": _num(row[8]) if len(row) > 8 else None,
-            "ugvd_rdrg_br_day": _num(row[9]) if len(row) > 9 else None,
-            "ogvd_vorhalte_br_day": _num(row[10]) if len(row) > 10 else None,
-            "ogvd_rdrg_br_day": _num(row[11]) if len(row) > 11 else None,
-            "transfer_vorhalte_br_day": _num(row[12]) if len(row) > 12 else None,
-            "transfer_rdrg_br_day": _num(row[13]) if len(row) > 13 else None,
+            "mdc": _text(_cell(row, col.get("mdc"))),
+            "vorhalte_br": _num(_cell(row, col["vorhalte_br"])),
+            "rdrg_br": _num(_cell(row, col["rdrg_br"])),
+            "ugvd_vorhalte_br_day": _num(_cell(row, col.get("ugvd_vorhalte_br_day"))),
+            "ugvd_rdrg_br_day": _num(_cell(row, col.get("ugvd_rdrg_br_day"))),
+            "ogvd_vorhalte_br_day": _num(_cell(row, col.get("ogvd_vorhalte_br_day"))),
+            "ogvd_rdrg_br_day": _num(_cell(row, col.get("ogvd_rdrg_br_day"))),
+            "transfer_vorhalte_br_day": _num(_cell(row, col.get("transfer_vorhalte_br_day"))),
+            "transfer_rdrg_br_day": _num(_cell(row, col.get("transfer_rdrg_br_day"))),
         }
     return entries
 

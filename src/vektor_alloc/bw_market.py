@@ -246,6 +246,27 @@ def _eur(v: float) -> str:
     return f"{v:,.0f} €"
 
 
+def _eur2(v: float) -> str:
+    return f"{v:,.2f} €"
+
+
+def _lg_names() -> dict[str, str]:
+    from importlib import resources
+    import io
+
+    text = resources.files("vektor_alloc").joinpath("data/lg_catalog_2026_2027.csv").read_text(encoding="utf-8")
+    return {r["service_group_code"]: r["lg_name"] for r in csv.DictReader(io.StringIO(text))}
+
+
+def _human_unit_label(code_pair: str, site_cities: dict[str, str], lg_names: dict[str, str]) -> str:
+    if "/" not in code_pair:
+        return code_pair
+    site_id, lg = code_pair.split("/", 1)
+    city = site_cities.get(site_id, site_id)
+    lg_name = lg_names.get(lg, lg)
+    return f"{city} — {lg_name}"
+
+
 def _md_table(frame: pd.DataFrame, columns: dict[str, str], formats: dict | None = None) -> str:
     formats = formats or {}
     lines = ["| " + " | ".join(columns.values()) + " |", "|" + "---|" * len(columns)]
@@ -270,6 +291,8 @@ def render_cfo_brief(r: dict) -> str:
     p05_mc = float(np.quantile(mc, 0.05))
     closed_sites = [row.site_id for row in plan.capacity.itertuples(index=False) if not row.site_open_after]
     site_names = r["site_names"]
+    site_cities = r["site_cities"]
+    lg_names = _lg_names()
 
     top_moves = r["frontier"].iloc[1:4]
     move_bullets = []
@@ -278,13 +301,13 @@ def render_cfo_brief(r: dict) -> str:
         units = [u.strip() for u in row.units_closed.split(",") if u.strip()]
         added = [u for u in units if u not in seen]
         seen.update(units)
-        label = ", ".join(added) if added else row.units_closed
-        move_bullets.append(f"* **Step {row.closures} ({label}):** Cumulative worst-case EBITDA gain **+{_eur(row.gain_eur)}/yr**")
+        human = [_human_unit_label(u, site_cities, lg_names) for u in (added if added else units)]
+        move_bullets.append(f"* **Move {row.closures} — {', '.join(human)}:** Cumulative worst-case EBITDA gain **+{_eur(row.gain_eur)}/yr**")
 
     return f"""# Executive Brief — Baden-Württemberg Hospital Reform (2027–2030)
 
 **Target Group:** {r['cluster_name']} (`{LAND_BW}`, {len(r['site_names'])} sites)
-**Base Rate Used:** `{_eur(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Market Source:** `{r['market_source']}`
+**Base Rate Used:** `{_eur2(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Market Source:** `{r['market_source']}`
 
 ---
 
@@ -334,7 +357,7 @@ def render_bw_report(r: dict) -> str:
         f"# Vektor-Alloc v0.2 — Baden-Württemberg ({LAND_BW}) Full A/B/C Report",
         "",
         f"**Cluster:** {r['cluster_name']} | **Catalog:** {r['catalog_source']} | "
-        f"**LBFW:** {_eur(r['lbfw_eur'])} ({r['lbfw_label']}) | **Market Source:** {r['market_source']}",
+        f"**LBFW:** {_eur2(r['lbfw_eur'])} ({r['lbfw_label']}) | **Market Source:** {r['market_source']}",
         "",
         "## 1. Edge Collector v0.2 & Zero-PHI Audit (Workstream C)",
         "",
@@ -410,6 +433,129 @@ def render_bw_report(r: dict) -> str:
     if r["warnings"]:
         lines += ["## 6. Model & Compliance Notes", ""] + [f"* {w}" for w in r["warnings"]] + [""]
     return "\n".join(lines)
+
+
+
+def build_dashboard_payload(r: dict) -> dict:
+    """Serialize the BW run into a clean JSON bundle for the Executive CFO Dashboard v0.2."""
+    plan = r["plan"]
+    sq = plan.scenarios[plan.scenarios["plan"] == "Status quo"].set_index("scenario")
+    pr = plan.scenarios[plan.scenarios["plan"] == "Plan"].set_index("scenario").reindex(sq.index)
+    site_cities = r["site_cities"]
+    site_names = r["site_names"]
+    lg_names = r["lg_names"]
+    mc = r["mc_total"]
+    cap_by_site = plan.capacity.set_index("site_id")
+    per_site_by_id = r["per_site"].set_index("site_id")
+
+    sites_out = []
+    for s in BW_CLUSTER_HELIOS:
+        cap = cap_by_site.loc[s.site_id] if s.site_id in cap_by_site.index else None
+        ps = per_site_by_id.loc[s.site_id] if s.site_id in per_site_by_id.index else None
+        sites_out.append({
+            "site_id": s.site_id,
+            "name": s.name,
+            "city": s.city,
+            "plz": s.plz,
+            "lat": s.lat,
+            "lon": s.lon,
+            "icu_tier": s.icu_tier or "None",
+            "emergency_tier": s.emergency_tier,
+            "lgs": int(ps["lgs"]) if ps is not None else 0,
+            "vorhaltevolumen_br": round(float(ps["vorhaltevolumen"]), 2) if ps is not None else 0.0,
+            "vorhalte_budget_eur": round(float(ps["budget_eur"]), 2) if ps is not None else 0.0,
+            "site_open_after": bool(cap["site_open_after"]) if cap is not None else True,
+            "bed_util_after": round(float(cap["utilisation_after"]), 4) if cap is not None and pd.notna(cap["utilisation_after"]) else None,
+            "or_util_after": round(float(cap["or_utilisation_after"]), 4) if cap is not None and pd.notna(cap["or_utilisation_after"]) else None,
+        })
+
+    frontier_out = []
+    seen: set[str] = set()
+    for row in r["frontier"].itertuples(index=False):
+        raw_units = [u.strip() for u in row.units_closed.split(",") if u.strip()]
+        added = [u for u in raw_units if u not in seen]
+        seen.update(raw_units)
+        frontier_out.append({
+            "max_closures": int(row.max_closures),
+            "closures": int(row.closures),
+            "worst_case_ebitda_eur": round(float(row.worst_case_ebitda_eur), 2),
+            "gain_eur": round(float(row.gain_eur), 2),
+            "units_closed": raw_units,
+            "newly_closed_human": [_human_unit_label(u, site_cities, lg_names) for u in added],
+            "all_closed_human": [_human_unit_label(u, site_cities, lg_names) for u in raw_units],
+        })
+
+    units_out = []
+    for row in plan.units.itertuples(index=False):
+        units_out.append({
+            "site_id": row.site_id,
+            "city": site_cities.get(row.site_id, row.site_id),
+            "service_group_code": row.service_group_code,
+            "lg_name": lg_names.get(row.service_group_code, row.service_group_code),
+            "keep": bool(row.keep),
+            "cases_now": round(float(row.cases_now), 1),
+            "cases_after": round(float(row.cases_after), 1),
+            "contribution_now_eur": round(float(row.contribution_now_eur), 2),
+            "contribution_after_eur": round(float(row.contribution_after_eur), 2),
+            "action": row.action,
+        })
+
+    return {
+        "schema": "vektor-bw-dashboard-v0.2",
+        "cluster_name": r["cluster_name"],
+        "land": LAND_BW,
+        "lbfw_eur": float(r["lbfw_eur"]),
+        "lbfw_label": r["lbfw_label"],
+        "catalog_source": r["catalog_source"],
+        "market_source": r["market_source"],
+        "headline": {
+            "worst_case_ebitda_sq_eur": round(float(sq["ebitda_eur"].min()), 2),
+            "worst_case_ebitda_plan_eur": round(float(pr["ebitda_eur"].min()), 2),
+            "portfolio_upside_eur": round(float(pr["ebitda_eur"].min() - sq["ebitda_eur"].min()), 2),
+            "procurement_recoverable_eur": round(float(r["p_summary"]["recoverable_eur"]), 2),
+            "procurement_spend_eur": round(float(r["p_summary"]["spend_benchmarked_eur"]), 2),
+            "procurement_pct": round(float(r["p_summary"]["recoverable_pct_of_benchmarked"]), 4),
+            "mc_p05_eur": round(float(np.quantile(mc, 0.05)), 2),
+            "mc_median_eur": round(float(np.median(mc)), 2),
+            "mc_p95_eur": round(float(np.quantile(mc, 0.95)), 2),
+            "short_stay_2027_eur": round(float(r["short_stay_totals"]["shock_2027_sameday_eur"]), 2),
+            "short_stay_2028_eur": round(float(r["short_stay_totals"]["shock_2028_kurzzeit_eur"]), 2),
+            "short_stay_total_eur": round(float(r["short_stay_totals"]["total_short_stay_exposure_eur"]), 2),
+            "vorhalte_br_at_risk_2028": round(float(r["short_stay_totals"]["vorhalte_br_at_risk_2028"]), 2),
+        },
+        "sites": sites_out,
+        "retention": r["retention"].to_dict(orient="records"),
+        "convergence": r["path"].to_dict(orient="records"),
+        "scenarios": [
+            {
+                "scenario": name,
+                "revenue_sq_eur": round(float(sq.loc[name, "revenue_eur"]), 2),
+                "ebitda_sq_eur": round(float(sq.loc[name, "ebitda_eur"]), 2),
+                "margin_sq": round(float(sq.loc[name, "ebitda_margin"]), 4),
+                "ebitda_plan_eur": round(float(pr.loc[name, "ebitda_eur"]), 2),
+                "margin_plan": round(float(pr.loc[name, "ebitda_margin"]), 4),
+                "delta_eur": round(float(pr.loc[name, "ebitda_eur"] - sq.loc[name, "ebitda_eur"]), 2),
+            }
+            for name in sq.index
+        ],
+        "frontier": frontier_out,
+        "units": units_out,
+        "short_stay_top": r["short_stay_detail"].head(12).to_dict(orient="records"),
+        "procurement_top": [
+            {
+                "product": row.std_product_code,
+                "site_id": row.site_id,
+                "city": site_cities.get(row.site_id, row.site_id),
+                "cost_group": row.inek_cost_group,
+                "avg_price": round(float(row.avg_price), 2),
+                "p10_price": round(float(row.p_bench), 2),
+                "leakage_eur": round(float(row.leakage_eur), 2),
+            }
+            for row in r["p_top"].itertuples(index=False)
+        ],
+        "privacy": r["manifest"]["privacy_checks"],
+        "warnings": r["warnings"],
+    }
 
 
 def run_bw_demo(
@@ -546,7 +692,23 @@ def run_bw_demo(
     warehouse.load_frame(con, "ref_land_base_rate", pd.DataFrame(
         [{"land": LAND_BW, "year": TARGET_YEAR, "lbfw_eur": lbfw_eur, "source": lbfw_label}]
     ))
-    warehouse.load_frame(con, "fact_procurement_lines", synth.procurement_lines([s.site_id for s in BW_CLUSTER_HELIOS], seed=17))
+    est_cluster_rev = float(
+        con.execute(
+            """
+            SELECT COALESCE(SUM(sum_vorhalte_br + sum_rdrg_br), 0.0)
+            FROM fact_site_service_year
+            WHERE data_year = ? AND care_setting = 'INPATIENT' AND NOT is_suppressed
+            """,
+            [BASIS_YEAR],
+        ).fetchone()[0]
+    ) * lbfw_eur
+    # German hospital KAG 4-6 medical supply/implant/pharma spend typically runs ~17% of DRG revenue.
+    target_supply_spend = max(5_000_000.0, 0.17 * est_cluster_rev)
+    warehouse.load_frame(
+        con,
+        "fact_procurement_lines",
+        synth.procurement_lines([s.site_id for s in BW_CLUSTER_HELIOS], seed=17, target_spend_eur=target_supply_spend),
+    )
 
     # 4. Engine F + Short-Stay Shock
     market = warehouse.market(con, LAND_BW, TARGET_YEAR, BASIS_YEAR)
@@ -608,9 +770,14 @@ def run_bw_demo(
     p_summary = engine_p.summary(site_tbl, product_tbl, excluded)
     con.close()
 
+    site_cities = {s.site_id: s.city for s in BW_CLUSTER_HELIOS}
+    lg_names = _lg_names()
+
     results = {
         "cluster_name": "Helios Cluster Schwarzwald-Bodensee (DE-BW)",
         "site_names": {s.site_id: s.name for s in BW_CLUSTER_HELIOS},
+        "site_cities": site_cities,
+        "lg_names": lg_names,
         "catalog_source": catalog_source,
         "lbfw_eur": lbfw,
         "lbfw_label": lbfw_label,
@@ -631,11 +798,17 @@ def run_bw_demo(
         "plan": plan,
         "frontier": frontier,
         "p_summary": p_summary,
+        "p_top": site_tbl.head(10),
+        "p_flagged": product_tbl[product_tbl["uom_suspect"]],
         "warnings": list(plan.warnings),
     }
 
+    dashboard_payload = build_dashboard_payload(results)
     (workdir / "bw_cfo_brief.md").write_text(render_cfo_brief(results), encoding="utf-8")
     (workdir / "bw_report.md").write_text(render_bw_report(results), encoding="utf-8")
+    (workdir / "bw_dashboard_data.json").write_text(
+        json.dumps(dashboard_payload, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     return results
 
 
@@ -655,6 +828,7 @@ def main(argv: list[str] | None = None) -> int:
         "cfo_brief": str(args.workdir / "bw_cfo_brief.md"),
         "technical_report": str(args.workdir / "bw_report.md"),
         "dpo_memo": str(args.workdir / "edge_out" / "dpo_anonymization_memo.md"),
+        "dashboard_json": str(args.workdir / "bw_dashboard_data.json"),
     }))
     return 0
 

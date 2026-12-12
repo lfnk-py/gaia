@@ -478,7 +478,13 @@ COST_GROUPS = {  # median price per base unit (EUR), log-sd across products
 }
 
 
-def procurement_lines(site_ids: list[str], seed: int = 5, n_products: int = 120, year: int = 2025) -> pd.DataFrame:
+def procurement_lines(
+    site_ids: list[str],
+    seed: int = 5,
+    n_products: int = 120,
+    year: int = 2025,
+    target_spend_eur: float | None = None,
+) -> pd.DataFrame:
     """Invoice lines with realistic noise: box vs. piece units, rebates, one booking error, credit
     notes and free samples."""
     rng = np.random.default_rng(seed)
@@ -527,4 +533,17 @@ def procurement_lines(site_ids: list[str], seed: int = 5, n_products: int = 120,
     # Lines every ERP export contains and a price comparison must skip.
     lines.loc[lines.index[::97], "quantity"] *= -1                 # credit notes (Gutschriften)
     lines.loc[lines.index[5::211], "net_unit_price_eur"] = 0.0     # free samples and consignment
+    if target_spend_eur is not None and target_spend_eur > 0:
+        # Scale quantities proportionally so total positive KAG 4-6 spend matches target_spend_eur
+        # (typically ~16-18% of hospital group revenue), without altering unit prices or dispersion.
+        valid_mask = (lines["quantity"] > 0) & (lines["net_unit_price_eur"] > 0) & (lines["std_product_code"] != error_code)
+        rebate = lines.loc[valid_mask, "contract_rebate_pct"].fillna(0.0) / 100.0
+        raw_spend = float((lines.loc[valid_mask, "quantity"] * lines.loc[valid_mask, "net_unit_price_eur"] * (1.0 - rebate)).sum())
+        if raw_spend > 0:
+            scale = target_spend_eur / raw_spend
+            lines["quantity"] = np.where(
+                lines["quantity"] > 0,
+                np.maximum(1.0, np.round(lines["quantity"] * scale)),
+                -np.maximum(1.0, np.round(np.abs(lines["quantity"]) * scale)),
+            )
     return lines
