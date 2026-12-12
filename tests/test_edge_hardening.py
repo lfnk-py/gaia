@@ -7,6 +7,7 @@ from __future__ import annotations
 import csv
 
 import duckdb
+import pandas as pd
 import pytest
 
 from vektor_alloc import catalog, dpo_memo, synth
@@ -181,7 +182,7 @@ def test_belegabteilung_routing_lg_structure_and_external_dpo_memo(tmp_path, fix
     assert struct["service_group_code"].tolist() == ["LG001"]
 
     memo = dpo_memo.render_dpo_memo(run.manifest, organization="Modellverbund Test")
-    assert "Art. 9 Abs. 2 DSGVO" in memo and "§ 393 SGB V" in memo and "CASE-BA-000" not in memo
+    assert "Art. 9 Abs. 2 lit. h DSGVO" in memo and "§ 393 SGB V" in memo and "CASE-BA-000" not in memo
 
 
 def test_dominance_rule_suppresses_single_outlier_and_few_positive_cases(tmp_path):
@@ -231,13 +232,13 @@ def test_dominance_rule_suppresses_single_outlier_and_few_positive_cases(tmp_pat
     lg = _read_parquet(out_dir / "site_lg_year.parquet").set_index("service_group_code")
     # LG001: cell count published (6), but single-patient ICU & vent sums suppressed to NULL
     assert int(lg.loc["LG001", "case_count"]) == 6
-    assert lg.loc["LG001", "sum_icu_days"] != lg.loc["LG001", "sum_icu_days"]  # NaN / NULL
-    assert lg.loc["LG001", "sum_ventilation_hours"] != lg.loc["LG001", "sum_ventilation_hours"]
+    assert pd.isna(lg.loc["LG001", "sum_icu_days"])
+    assert pd.isna(lg.loc["LG001", "sum_ventilation_hours"])
 
     # LG014: 6 positive vent cases, but one outlier >80% of total -> vent suppressed to NULL; zero ICU stays 0.0
     assert int(lg.loc["LG014", "case_count"]) == 6
     assert lg.loc["LG014", "sum_icu_days"] == pytest.approx(0.0)
-    assert lg.loc["LG014", "sum_ventilation_hours"] != lg.loc["LG014", "sum_ventilation_hours"]
+    assert pd.isna(lg.loc["LG014", "sum_ventilation_hours"])
 
     # LG064: balanced >=k positive cases with max <=80% -> both sums published cleanly
     assert lg.loc["LG064", "sum_icu_days"] == pytest.approx(18.0)
