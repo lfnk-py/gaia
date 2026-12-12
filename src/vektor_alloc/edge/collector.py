@@ -37,7 +37,7 @@ from pathlib import Path
 
 import duckdb
 
-TOOL_VERSION = "0.2.0"
+TOOL_VERSION = "0.2.4"
 SCHEMA_VERSION = "vektor-alloc-edge-v0.2"
 DEFAULT_K = 5
 MAX_SITES = 200
@@ -787,11 +787,16 @@ Before a single byte is written to `out_dir/`, `collector.py` runs six hard asse
 |---|---:|---:|---|
 {out_rows}
 
-## 5. Known Open Items for Counsel Sign-Off
+## 5. Counsel & DPO Sign-Off Questions (Pre-Pilot Gate)
 
-* **Magnitude Dominance Rule:** Sums of continuous attributes (`sum_icu_days`, `sum_ventilation_hours`) do not yet apply a `(p, q)` or `(n, k)` dominance check for extreme single-patient outliers.
-* **Physician Staffing Tables:** `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are not exported by v0.2 to prevent re-identification of individual specialists.
-* **Regulatory Classification:** Because no personal or pseudonymised patient data (`Gesundheitsdaten`) crosses the hospital firewall, cloud-side analytics operate outside § 393 SGB V (BSI C5) and outside EU MDR (no clinical or patient-level decision support). Counsel should confirm whether `k = {k}` meets local state hospital law (*Landeskrankenhausgesetz*) thresholds or should be raised (e.g. `--k 10`) for pilot deployment.
+Before running on live hospital § 21 data, DPO and external counsel should confirm in writing:
+
+1. **§ 393 SGB V (BSI C5) & DSGVO AVV Boundary:** Does local on-premise execution exporting only `out_dir/` (`k >= {k}`, primary + secondary suppression) produce anonymised data under DSGVO Art. 4 Nr. 1 / Recital 26, placing downstream analytics outside § 393 SGB V and Art. 28 DSGVO?
+2. **Threshold & Dominance Rules:** Is `k = {k}` sufficient under DSGVO and applicable state hospital law (*Landeskrankenhausgesetz*), or should pilots default to `--k 10` and/or add a `(p, q)` / `(n, k)` dominance rule on continuous sums (`sum_icu_days`, `sum_ventilation_hours`, `sum_vorhalte_br`)?
+3. **EU MDR Non-Qualification:** Confirm that financial/capacity modeling without patient-level or clinical decision support falls outside EU MDR (Regulation 2017/745).
+4. **Excluded Staffing Tables:** `Arztpersonal` / `Arztqualifikation_Leistungsgruppen` are intentionally not exported by v0.2 to avoid specialist re-identification.
+
+*Audit reference:* Full review brief in `docs/PRIVACY_LEGAL_REVIEW_BRIEF.md`; source code in `src/vektor_alloc/edge/collector.py` and `src/vektor_alloc/edge/s21_fall_2026_2027.json`.
 """
 
 

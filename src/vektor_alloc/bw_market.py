@@ -1,23 +1,24 @@
-"""Baden-Württemberg (DE-BW) real-market engine, short-stay shock simulator, and full A/B/C demo.
+"""Baden-Württemberg (DE-BW) federal market engine, short-stay shock simulator, and synthetic demo.
 
 Combines all three Sprint 2 workstreams for Baden-Württemberg:
-  * A — Real cost accounting / InEK Kostenmatrix (ex-Pflegebudget), full-site overhead release,
-        OR-minute ceilings, non-fungible specialist hiring caps, and Anlage 1 LG064 ICU tiers.
-  * B — DE-BW market parameters (official 2026 LBFW 4,575.05 EUR; real Helios Cluster
-        Schwarzwald-Bodensee city coordinates & road-distance patient retention via gba_qb;
-        hooks for BW-filtered InEK DatenBrowser exports, G-BA XML files, and post-Feb-28 InEK
-        per-Träger publications via inek_pub).
+  * A — Two-tier unit economics / InEK Report-Browser Kostenmatrix (ex-Pflegebudget), full-site
+        overhead release, OR-minute ceilings, non-fungible specialist hiring caps, and Anlage 1
+        LG064 ICU tiers.
+  * B — DE-BW market parameters (vdek 2026 LBFW 4,575.05 EUR ohne Ausgleiche / 4,588.32 EUR inkl.
+        Tariferhöhungsrate; fictional 4-site Schwarzwald-Bodensee model cluster with regional
+        WGS84 grid coordinates for road-distance retention via gba_qb; hooks for BW-filtered InEK
+        DatenBrowser exports, G-BA XML files, and InEK per-Träger publications via inek_pub).
   * C — Edge Collector v0.2 (stay_bucket sub-cube, optional Belegabteilung catalog valuation,
         Krankenhausstruktur_Leistungsgruppen pass-through, and DPO legal-review memo).
 
-Outputs three artefacts in `workdir` (default: data/demo_bw):
-  1. bw_cfo_brief.md              — Jargon-free 1-page Executive Brief for hospital CFOs.
-  2. bw_report.md                 — Full technical report (A + B + C).
-  3. edge_out/dpo_anonymization_memo.md — Ready-to-review DPO / § 393 SGB V specification.
+Synthetic demo policy:
+  All demo sites use strictly fictional names and 99-prefixed synthetic Standortnummern. Real
+  hospital names may appear only when sourced from live client § 21 files or official public
+  InEK / G-BA publications. See DATA_LICENSES.md for primary sources and licensing terms.
 
 Usage:
   vektor-demo-bw
-  vektor-demo-bw --inek-dir ../hospitaldata --lbfw-mode 2027_projected
+  vektor-demo-bw --inek-dir ../hospitaldata --lbfw-mode 2026_tarif
 """
 
 from __future__ import annotations
@@ -53,15 +54,27 @@ LAND_BW = "DE-BW"
 TARGET_YEAR = 2027
 BASIS_YEAR = 2025
 
-# Official Baden-Württemberg Landesbasisfallwert 2026 (ohne Ausgleiche, source: KGSH)
-LBFW_BW_2026_OFFICIAL = 4575.05
-# 2027 projection applying Destatis Orientierungswert 3.55% (published 30.09.2026) — illustrative only
-LBFW_BW_2027_PROJECTED = round(LBFW_BW_2026_OFFICIAL * 1.0355, 2)
+# Verified Baden-Württemberg Landesbasisfallwerte 2026 (vdek.com, verified 12.12.2026):
+#   * LBFW_2026_Final_2026.05.28.pdf: 4,575.05 EUR ohne Ausgleiche (ab 01.06.2026)
+#   * LBFW_2026_inkl_Tarifrate_Stand_30092026.pdf: 4,588.32 EUR ohne Ausgleiche (ab 01.09.2026)
+LBFW_BW_2026_VDEK = 4575.05
+LBFW_BW_2026_TARIF_VDEK = 4588.32
+# Illustrative 2027 projection using the 3.42% Veränderungswert DRG 2026/2027
+# (BMG Grundlohnrate 04.09.2026 / AOK Gesundheitspartner; verified 12.12.2026).
+VERAENDERUNGSWERT_2027_ILLUSTRATIVE = 0.0342
+LBFW_BW_2027_PROJECTED = round(LBFW_BW_2026_VDEK * (1.0 + VERAENDERUNGSWERT_2027_ILLUSTRATIVE), 2)
 
-# Target multi-site cluster in Baden-Württemberg: Helios Cluster Schwarzwald-Bodensee.
-# Standortnummern use 99-prefix synthetic proxy IDs until real G-BA XML / InEK Feb-28 IDs are loaded.
-# Coordinates are real WGS84 locations so gba_qb.retention_from_coordinates() models true Black Forest /
-# Lake Constance road distances (Überlingen sits >120 km by road from Müllheim/Breisach -> blocked).
+SYNTHETIC_DEMO_DISCLAIMER = (
+    "SYNTHETIC MODEL DEMONSTRATION: All hospital names, case counts, financials, and consolidation "
+    "scenarios below are fictional model outputs generated for methodology review only. They do not "
+    "describe any real hospital operator or facility."
+)
+
+
+# Fictional 4-site regional model cluster for Baden-Württemberg (Schwarzwald-Bodensee topology).
+# Standortnummern carry the 99-prefix reserved for synthetic sites (real InEK IDs start with 77).
+# Regional WGS84 grid points reflect realistic rural ridge distances (>120 km road across the
+# Black Forest blocks transfers between Site A and Sites B/D).
 @dataclass(frozen=True)
 class BwSiteProfile:
     site_id: str
@@ -75,11 +88,11 @@ class BwSiteProfile:
     lg_cases: dict[str, int]
 
 
-BW_CLUSTER_HELIOS = [
+BW_DEMO_CLUSTER = [
     BwSiteProfile(
         site_id="990801101",
-        name="Helios Spital Überlingen (BW-Proxy)",
-        city="Überlingen",
+        name="Modellklinik Bodensee (Standort A)",
+        city="Bodensee-Nord (Modell A)",
         plz="88662",
         lat=47.7689,
         lon=9.1605,
@@ -92,8 +105,8 @@ BW_CLUSTER_HELIOS = [
     ),
     BwSiteProfile(
         site_id="990801102",
-        name="Helios Klinik Müllheim (BW-Proxy)",
-        city="Müllheim",
+        name="Modellklinik Markgräflerland (Standort B)",
+        city="Markgräflerland (Modell B)",
         plz="79379",
         lat=47.8075,
         lon=7.6308,
@@ -106,8 +119,8 @@ BW_CLUSTER_HELIOS = [
     ),
     BwSiteProfile(
         site_id="990801103",
-        name="Helios Klinik Titisee-Neustadt (BW-Proxy)",
-        city="Titisee-Neustadt",
+        name="Modellklinik Hochschwarzwald (Standort C)",
+        city="Hochschwarzwald (Modell C)",
         plz="79822",
         lat=47.9083,
         lon=8.2151,
@@ -120,8 +133,8 @@ BW_CLUSTER_HELIOS = [
     ),
     BwSiteProfile(
         site_id="990801104",
-        name="Helios Rosmann Klinik Breisach (BW-Proxy)",
-        city="Breisach am Rhein",
+        name="Modellklinik Oberrhein (Standort D)",
+        city="Oberrhein-Süd (Modell D)",
         plz="79206",
         lat=48.0289,
         lon=7.5811,
@@ -147,12 +160,13 @@ def short_stay_shock(
 ) -> tuple[pd.DataFrame, dict]:
     """Quantify 2027 same-day Hybrid-DRG EBM downgrade + 2028 Kurzzeitfallpauschalen revenue shock.
 
-    Uses the k-anonymised `fact_site_stay_bucket` cube (`0_nights`, `1_2_nights`, `3plus_nights`):
-      1. 2027 Same-Day EBM Shock (KBV agreement Dec 8, 2026): 0-night HYBRID_DRG (and 0-night
-         inpatient cases in Hybrid-eligible LGs) lose `same_day_ebm_discount` of DRG-equivalent revenue.
-      2. 2028 Kurzzeitfallpauschalen Shock (§ 17b Abs. 2a KHG, Oct 15, 2026 law): `kurzzeit_carveout_share`
-         of 1-2 night INPATIENT cases in exposed LGs migrate out of standard inpatient DRGs at a
-         `kurzzeit_margin_discount` revenue reduction (and lose their Vorhalte-BR weight at recalculation).
+    Uses the k-anonymised `fact_site_stay_bucket` cube (`0_nights`, `1_2_nights`, `3plus_nights`)
+    with illustrative sensitivity parameters (replace with contract/statutory rates as published):
+      1. 2027 Same-Day Hybrid-DRG / EBM Sensitivity: 0-night HYBRID_DRG (and 0-night inpatient cases
+         in Hybrid-eligible LGs) incur `same_day_ebm_discount` relative to DRG-equivalent revenue.
+      2. 2028 Kurzzeitfallpauschalen Sensitivity: `kurzzeit_carveout_share` of 1-2 night INPATIENT
+         cases in exposed LGs migrate out of standard inpatient DRGs at `kurzzeit_margin_discount`
+         (and lose their Vorhalte-BR weight at the next recalculation).
     """
     exposed = KURZZEIT_EXPOSED_LGS if exposed_lgs is None else exposed_lgs
     if stay_buckets.empty:
@@ -309,11 +323,13 @@ def render_cfo_brief(r: dict) -> str:
     transition_note = r.get("transition_note", "Decisions due before **30.06.2027** transition end")
     geo_note = r.get(
         "geography_note",
-        "across Black Forest / Lake Constance driving-distance retention limits (Überlingen stays insulated across the >120 km ridge)",
+        "across rural Schwarzwald-Bodensee driving-distance retention limits (Standort A stays insulated across the >120 km ridge)",
     )
+    is_synth = r.get("is_synthetic_demo", True)
+    banner = f"> **{SYNTHETIC_DEMO_DISCLAIMER}**\n\n" if is_synth else ""
     return f"""# Executive Brief — {land_name} Hospital Reform (2027–2030)
 
-**Target Group:** {r['cluster_name']} (`{land_code}`, {len(r['site_names'])} sites)
+{banner}**Model Portfolio:** {r['cluster_name']} (`{land_code}`, {len(r['site_names'])} sites)
 **Base Rate Used:** `{_eur2(r['lbfw_eur'])}` ({r['lbfw_label']}) | **Cost Base:** `{r['cost_source']}`
 **Case-Mix Calibration:** `{r['calibration_source']}` | **Market Source:** `{r['market_source']}`
 
@@ -339,7 +355,7 @@ def render_cfo_brief(r: dict) -> str:
 ## Why Zero-IT-Friction Deployment Works Today
 
 * **Zero patient data leaves your hospital:** Our local edge collector strips all patient identifiers inside your network and ships only `k >= 5` anonymised aggregates (outside § 393 SGB V / BSI C5 and outside EU MDR).
-* **Ready for Feb 28, 2027:** The day InEK publishes {land_name}'s official 2027 *Vorhaltevolumen*, our ingestion hook swaps proxy competitor shares for exact statutory market shares in under 60 seconds.
+* **InEK Publication Ready:** Once InEK publishes {land_name}'s per-Träger 2027 *Vorhaltevolumen* (§ 37 KHG), our ingestion hook swaps proxy competitor shares for published market shares via `--inek-pub`.
 """
 
 
@@ -364,6 +380,7 @@ def render_bw_report(r: dict) -> str:
     lines = [
         f"# Vektor-Alloc v0.2 — {r.get('land_name', 'Baden-Württemberg')} ({r.get('land', LAND_BW)}) Full A/B/C Report",
         "",
+        *([f"> **{SYNTHETIC_DEMO_DISCLAIMER}**", ""] if r.get("is_synthetic_demo", True) else []),
         f"**Cluster:** {r['cluster_name']} | **Catalog:** {r['catalog_source']} | "
         f"**LBFW:** {_eur2(r['lbfw_eur'])} ({r['lbfw_label']}) | **Cost Base:** {r['cost_source']} | "
         f"**Calibration:** {r['calibration_source']} | **Market Source:** {r['market_source']}",
@@ -458,7 +475,7 @@ def build_dashboard_payload(r: dict) -> dict:
     per_site_by_id = r["per_site"].set_index("site_id")
 
     sites_out = []
-    for s in r.get("sites_spec", BW_CLUSTER_HELIOS):
+    for s in r.get("sites_spec", BW_DEMO_CLUSTER):
         cap = cap_by_site.loc[s.site_id] if s.site_id in cap_by_site.index else None
         ps = per_site_by_id.loc[s.site_id] if s.site_id in per_site_by_id.index else None
         sites_out.append({
@@ -511,6 +528,8 @@ def build_dashboard_payload(r: dict) -> dict:
 
     return {
         "schema": "vektor-bw-dashboard-v0.2",
+        "is_synthetic_demo": bool(r.get("is_synthetic_demo", True)),
+        "disclaimer": SYNTHETIC_DEMO_DISCLAIMER if r.get("is_synthetic_demo", True) else None,
         "cluster_name": r["cluster_name"],
         "land": r.get("land", LAND_BW),
         "land_name": r.get("land_name", "Baden-Württemberg"),
@@ -838,7 +857,9 @@ def run_state_demo(
     site_cities = {s.site_id: s.city for s in sites_spec}
     lg_names = _lg_names()
 
+    is_synthetic_demo = inek_pub_path is None
     results = {
+        "is_synthetic_demo": is_synthetic_demo,
         "land": land,
         "land_name": land_name,
         "sites_spec": sites_spec,
@@ -887,29 +908,33 @@ def run_state_demo(
 def run_bw_demo(
     workdir: Path,
     inek_dir: Path | None = None,
-    lbfw_mode: str = "2026_official",
+    lbfw_mode: str = "2026_vdek",
     cost_matrix_path: Path | None = None,
     inek_pub_path: Path | None = None,
     gba_dir: Path | None = None,
 ) -> dict:
-    """Run the complete A + B + C Baden-Württemberg pipeline end-to-end."""
-    lbfw_eur = LBFW_BW_2027_PROJECTED if lbfw_mode == "2027_projected" else LBFW_BW_2026_OFFICIAL
-    lbfw_label = (
-        "2027 projected (+3.55% Orientierungswert)" if lbfw_mode == "2027_projected"
-        else "2026 official BW LBFW (KGSH)"
-    )
+    """Run the complete A + B + C Baden-Württemberg synthetic model pipeline end-to-end."""
+    if lbfw_mode == "2026_tarif":
+        lbfw_eur = LBFW_BW_2026_TARIF_VDEK
+        lbfw_label = "2026 BW LBFW inkl. Tarifrate (vdek Stand 30.09.2026)"
+    elif lbfw_mode == "2027_projected":
+        lbfw_eur = LBFW_BW_2027_PROJECTED
+        lbfw_label = "2027 illustrative (+3.42% Veränderungswert DRG)"
+    else:
+        lbfw_eur = LBFW_BW_2026_VDEK
+        lbfw_label = "2026 BW LBFW ohne Ausgleiche (vdek 28.05.2026)"
     return run_state_demo(
         workdir=workdir,
         land=LAND_BW,
         land_name="Baden-Württemberg",
-        cluster_name="Helios Cluster Schwarzwald-Bodensee (DE-BW)",
-        group_id="HELIOS-BW-CLUSTER",
-        sites_spec=BW_CLUSTER_HELIOS,
+        cluster_name="Modellverbund Schwarzwald-Bodensee (Synthetisches BW-Modell)",
+        group_id="SYNTH-BW-MODEL",
+        sites_spec=BW_DEMO_CLUSTER,
         lbfw_eur=lbfw_eur,
         lbfw_label=lbfw_label,
         file_prefix="bw",
-        transition_note="Decisions due before **30.06.2027** transition end",
-        geography_note="across Black Forest / Lake Constance driving-distance retention limits (Überlingen stays insulated across the >120 km ridge)",
+        transition_note="Transition planning horizon (2027–2030)",
+        geography_note="across rural Schwarzwald-Bodensee driving-distance retention limits (Standort A stays insulated across the >120 km ridge)",
         inek_dir=inek_dir,
         cost_matrix_path=cost_matrix_path,
         inek_pub_path=inek_pub_path,
@@ -923,9 +948,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vektor-demo-bw", description=__doc__.splitlines()[0])
     parser.add_argument("--workdir", type=Path, default=PROJECT_ROOT / "data" / "demo_bw")
     parser.add_argument("--inek-dir", type=Path, help="folder with InEK 2027 catalogs and DatenBrowser exports")
-    parser.add_argument("--lbfw-mode", choices=["2026_official", "2027_projected"], default="2026_official")
+    parser.add_argument(
+        "--lbfw-mode",
+        choices=["2026_vdek", "2026_tarif", "2027_projected"],
+        default="2026_vdek",
+    )
     parser.add_argument("--cost-matrix", type=Path, help="optional InEK Report-Browser cost matrix (.xlsx/.csv)")
-    parser.add_argument("--inek-pub", type=Path, help="optional post-Feb-28 InEK per-Träger Vorhaltevolumen file")
+    parser.add_argument("--inek-pub", type=Path, help="optional InEK per-Träger Vorhaltevolumen publication file")
     parser.add_argument("--gba-dir", type=Path, help="optional folder of G-BA Qualitätsbericht XML files")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")

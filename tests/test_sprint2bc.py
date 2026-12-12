@@ -96,10 +96,10 @@ def test_gba_xml_parser_and_road_distance_retention(tmp_path):
           <Krankenhaus>
             <Standortnummer>771234567</Standortnummer>
             <IK_Krankenhaus>260800123</IK_Krankenhaus>
-            <Name>Musterklinik Müllheim</Name>
-            <Krankenhaustraeger>Helios Kliniken</Krankenhaustraeger>
+            <Name>Musterklinik Südwest</Name>
+            <Krankenhaustraeger>Modellträger Südwest</Krankenhaustraeger>
             <Postleitzahl>79379</Postleitzahl>
-            <Ort>Müllheim</Ort>
+            <Ort>Musterstadt</Ort>
             <Anzahl_Betten>150</Anzahl_Betten>
             <Vollstationaere_Fallzahl>7091</Vollstationaere_Fallzahl>
             <Basisnotfallversorgung/>
@@ -115,7 +115,7 @@ def test_gba_xml_parser_and_road_distance_retention(tmp_path):
         <Qualitaetsbericht>
           <Krankenhaus>
             <Standortnummer>779999999</Standortnummer>
-            <Name>Klinik München</Name>
+            <Name>Musterklinik Südost</Name>
             <Postleitzahl>80331</Postleitzahl>
             <Bundesland>Bayern</Bundesland>
             <Anzahl_Betten>400</Anzahl_Betten>
@@ -129,23 +129,23 @@ def test_gba_xml_parser_and_road_distance_retention(tmp_path):
     assert bw_only.loc[0, "beds_general"] == 150
     assert bw_only.loc[0, "emergency_tier"] == "Basis"
 
-    # Real Black Forest / Lake Constance distances: Müllheim <-> Breisach allowed, Müllheim <-> Überlingen blocked (>120 km)
+    # Real Black Forest / Lake Constance distances: Standort B <-> Standort D allowed, Standort B <-> Standort A blocked (>120 km)
     coords = pd.DataFrame([
-        {"site_id": s.site_id, "lat": s.lat, "lon": s.lon} for s in bw_market.BW_CLUSTER_HELIOS
+        {"site_id": s.site_id, "lat": s.lat, "lon": s.lon} for s in bw_market.BW_DEMO_CLUSTER
     ])
     ret = gba_qb.retention_from_coordinates(coords, max_road_km=120.0)
     pairs = {tuple(sorted((r.from_site, r.to_site))) for r in ret.itertuples(index=False)}
-    assert ("990801102", "990801104") in pairs   # Müllheim <-> Breisach (~32 km road)
-    assert ("990801101", "990801102") not in pairs  # Überlingen <-> Müllheim (>145 km road -> blocked)
+    assert ("990801102", "990801104") in pairs   # Standort B <-> Standort D (~32 km road)
+    assert ("990801101", "990801102") not in pairs  # Standort A <-> Standort B (>145 km road -> blocked)
 
 
 def test_inek_publication_harvester_and_warehouse_load(tmp_path):
     pub_csv = tmp_path / "inek_2027_bw.csv"
     pub_csv.write_text(
         "Bundesland;Standortnummer;Standortname;Träger;Leistungsgruppe;Zugewiesen;Fallzahl;Planfallzahl;Vorhaltevolumen\n"
-        "Baden-Württemberg;990801101;Helios Überlingen;Helios;LG001;Ja;3400;;950,5\n"
-        "Baden-Württemberg;770000201;Klinikum Konstanz;GLKN;LG001;Ja;5200;;1420,0\n"
-        "Bayern;770000999;Klinikum Augsburg;UKA;LG001;Ja;6000;;1800,0\n",
+        "Baden-Württemberg;990801101;Modellklinik Nord;Modelltraeger A;LG001;Ja;3400;;950,5\n"
+        "Baden-Württemberg;770000201;Modellklinik See;Modelltraeger B;LG001;Ja;5200;;1420,0\n"
+        "Bayern;770000999;Modellklinik Ost;Modelltraeger C;LG001;Ja;6000;;1800,0\n",
         encoding="utf-8",
     )
     frames = inek_pub.read_inek_publication(
@@ -206,7 +206,7 @@ def test_short_stay_shock_and_full_bw_demo_end_to_end(tmp_path):
     # Full end-to-end A + B + C Baden-Württemberg demo run (using fixture catalog in isolated tmp_path)
     res = bw_market.run_bw_demo(tmp_path / "demo_bw", inek_dir=tmp_path / "no_inek")
     assert res["plan"].status == "Optimal"
-    assert res["lbfw_eur"] == pytest.approx(bw_market.LBFW_BW_2026_OFFICIAL)
+    assert res["lbfw_eur"] == pytest.approx(bw_market.LBFW_BW_2026_VDEK)
     assert res["lg_structure_rows"] > 0
     assert (tmp_path / "demo_bw" / "bw_cfo_brief.md").exists()
     assert (tmp_path / "demo_bw" / "bw_report.md").exists()

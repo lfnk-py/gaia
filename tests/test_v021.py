@@ -89,10 +89,12 @@ def test_bw_demo_cfo_brief_human_labels_and_dashboard_json(tmp_path):
     # No raw synthetic site/LG slash codes in the CFO brief
     assert "99080110" not in brief
     assert "4,575.05 €" in brief
+    assert "SYNTHETIC MODEL DEMONSTRATION" in brief
     # Realistic supply spend (< 35M EUR for 4-site cluster, not 160M+ EUR)
     assert res["p_summary"]["spend_benchmarked_eur"] < 35_000_000.0
     # Valid dashboard JSON exported alongside brief
     dash = json.loads((tmp_path / "demo_bw" / "bw_dashboard_data.json").read_text(encoding="utf-8"))
     assert dash["schema"] == "vektor-bw-dashboard-v0.2"
+    assert dash["is_synthetic_demo"] is True
     assert len(dash["sites"]) == 4
     assert len(dash["frontier"]) >= 2

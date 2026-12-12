@@ -1,19 +1,20 @@
-"""Bayern (DE-BY) lightweight StMGP Dec-2026 assignment parser and federal multi-state runner.
+"""Bayern (DE-BY) lightweight StMGP assignment parser and synthetic urban federal runner.
 
 Zero duplicated solver/warehouse code: delegates execution to `bw_market.run_state_demo()` while
 providing Bayern-specific regulatory inputs:
-  * Official Bayern 2026 Landesbasisfallwert: 4,562.26 EUR ohne Ausgleiche (VDEK / KGSH) and
-    4,575.46 EUR inkl. Tariferhöhungsrate ab 01.10.2026 (VDEK).
-  * Parser for StMGP's live site-by-site Leistungsgruppen table (Stand 08.12.2026, 2,595 positive
-    assignments across ~256 Bavarian sites; ~25% selective cuts in 6 elective LGs: LG023, LG024,
-    LG025, LG026, LG028, LG030).
-  * Urban contrast cluster: München Klinik (Bogenhausen, Harlaching, Neuperlach, Schwabing) with
-    real WGS84 coordinates (7-18 km intra-city road distances -> 86-91% retention) mirroring the
-    published StMGP Dec-8 selective-LG split (Bogenhausen 6, Harlaching 4, Neuperlach 0).
+  * Verified Bayern 2026 Landesbasisfallwerte (vdek.com, verified 12.12.2026):
+      - 4,562.26 EUR ohne Ausgleiche (LBFW_2026_Final_2026.05.28.pdf)
+      - 4,575.46 EUR inkl. Tariferhöhungsrate (LBFW_2026_inkl_Tarifrate_Stand_30092026.pdf)
+  * Parser for Bavarian StMGP Leistungsgruppen assignment tables (.csv/.xlsx), resolving German
+    LG names to canonical LGxxx codes and tagging selective elective LGs (LG023, LG024, LG025,
+    LG026, LG028, LG030).
+  * Fictional 4-campus urban contrast cluster (`BY_DEMO_CLUSTER`, Modellverbund Oberbayern) using
+    99-prefixed synthetic IDs and urban grid coordinates (5–13 km road distances -> 88–92%
+    patient retention) to demonstrate asymmetric selective-LG splits without naming any real site.
 
 Usage:
   vektor-demo-by
-  vektor-demo-by --stmgp-file ../hospitaldata/stmgp_bayern_20261208.csv
+  vektor-demo-by --stmgp-file ../hospitaldata/stmgp_bayern.csv
   vektor-demo-by --lbfw-mode 2026_tarif
 """
 
@@ -36,25 +37,22 @@ from vektor_alloc import bw_market
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 LAND_BY = "DE-BY"
 
-# Official Bayern Landesbasisfallwerte 2026 (VDEK / KGSH)
-LBFW_BY_2026_OFFICIAL = 4562.26        # ohne Ausgleiche
-LBFW_BY_2026_TARIF = 4575.46           # inkl. Tariferhöhungsrate ab 01.10.2026 (Zahlbetrag: 4,615.06 EUR)
-LBFW_BY_2027_PROJECTED = round(LBFW_BY_2026_OFFICIAL * 1.0355, 2)
+# Verified Bayern Landesbasisfallwerte 2026 (vdek.com, verified 12.12.2026):
+LBFW_BY_2026_VDEK = 4562.26            # ohne Ausgleiche (LBFW_2026_Final_2026.05.28.pdf)
+LBFW_BY_2026_TARIF_VDEK = 4575.46      # inkl. Tariferhöhungsrate (Stand 30.09.2026; Zahlbetrag 4,615.06 EUR)
+LBFW_BY_2027_PROJECTED = round(LBFW_BY_2026_VDEK * (1.0 + bw_market.VERAENDERUNGSWERT_2027_ILLUSTRATIVE), 2)
 
-# The 6 elective Leistungsgruppen where StMGP Bayern ran competitive selection (~25% site cut, Dec 8, 2026)
+# Six elective Leistungsgruppen commonly subject to selective regional concentration
 BY_SELECTIVE_LGS = ("LG023", "LG024", "LG025", "LG026", "LG028", "LG030")
 
-# Urban benchmark cluster: München Klinik (4 major acute sites, real WGS84 coordinates).
-# Selective LG split mirrors StMGP Dec 8, 2026 publication:
-#   Bogenhausen: all 6 selective LGs (LG023, LG024, LG025, LG026, LG028, LG030)
-#   Harlaching:  4 selective LGs (LG023, LG024, LG025, LG028)
-#   Neuperlach:  0 selective LGs
-#   Schwabing:   0 selective ortho/bariatric LGs (core emergency, obstetrics, internal, surgery, ICU)
-BY_CLUSTER_MUENCHEN = [
+# Fictional 4-campus urban model cluster in Oberbayern (99-prefixed synthetic Standortnummern).
+# Illustrates an asymmetric selective-LG assignment across campuses (6 / 4 / 0 / 0 selective LGs)
+# over dense intra-city road distances (5–13 km).
+BY_DEMO_CLUSTER = [
     bw_market.BwSiteProfile(
         site_id="990901101",
-        name="München Klinik Bogenhausen (BY-Proxy)",
-        city="München-Bogenhausen",
+        name="Modellcampus Oberbayern-Nordost (Campus A)",
+        city="Oberbayern-Nordost (Campus A)",
         plz="81925",
         lat=48.1536,
         lon=11.6223,
@@ -68,8 +66,8 @@ BY_CLUSTER_MUENCHEN = [
     ),
     bw_market.BwSiteProfile(
         site_id="990901102",
-        name="München Klinik Harlaching (BY-Proxy)",
-        city="München-Harlaching",
+        name="Modellcampus Oberbayern-Süd (Campus B)",
+        city="Oberbayern-Süd (Campus B)",
         plz="81545",
         lat=48.0894,
         lon=11.5567,
@@ -83,8 +81,8 @@ BY_CLUSTER_MUENCHEN = [
     ),
     bw_market.BwSiteProfile(
         site_id="990901103",
-        name="München Klinik Neuperlach (BY-Proxy)",
-        city="München-Neuperlach",
+        name="Modellcampus Oberbayern-Südost (Campus C)",
+        city="Oberbayern-Südost (Campus C)",
         plz="81737",
         lat=48.0972,
         lon=11.6531,
@@ -97,8 +95,8 @@ BY_CLUSTER_MUENCHEN = [
     ),
     bw_market.BwSiteProfile(
         site_id="990901104",
-        name="München Klinik Schwabing (BY-Proxy)",
-        city="München-Schwabing",
+        name="Modellcampus Oberbayern-Nord (Campus D)",
+        city="Oberbayern-Nord (Campus D)",
         plz="80804",
         lat=48.1726,
         lon=11.5777,
@@ -194,7 +192,7 @@ def read_stmgp_assignments(
     target_year: int = 2027,
     site_id_map: dict[str, str] | None = None,
     sheet: str | int = 0,
-    source: str = "STMGP_BY_20261208",
+    source: str = "STMGP_BY",
 ) -> pd.DataFrame:
     """Parse StMGP Bayern site-by-site Leistungsgruppen assignment table (.csv/.tsv/.xlsx).
 
@@ -272,24 +270,24 @@ def summarize_stmgp_assignments(df: pd.DataFrame) -> dict:
 def run_by_demo(
     workdir: Path,
     inek_dir: Path | None = None,
-    lbfw_mode: str = "2026_official",
+    lbfw_mode: str = "2026_vdek",
     cost_matrix_path: Path | None = None,
     inek_pub_path: Path | None = None,
     gba_dir: Path | None = None,
     stmgp_file: Path | None = None,
 ) -> dict:
-    """Run the complete federal A + B + C pipeline for Bayern (DE-BY) on München Klinik."""
+    """Run the complete federal A + B + C synthetic urban model pipeline for Bayern (DE-BY)."""
     if lbfw_mode == "2026_tarif":
-        lbfw_eur = LBFW_BY_2026_TARIF
-        lbfw_label = "2026 Bayern LBFW inkl. Tarifrate (VDEK)"
+        lbfw_eur = LBFW_BY_2026_TARIF_VDEK
+        lbfw_label = "2026 Bayern LBFW inkl. Tarifrate (vdek Stand 30.09.2026)"
     elif lbfw_mode == "2027_projected":
         lbfw_eur = LBFW_BY_2027_PROJECTED
-        lbfw_label = "2027 projected (+3.55% Orientierungswert)"
+        lbfw_label = "2027 illustrative (+3.42% Veränderungswert DRG)"
     else:
-        lbfw_eur = LBFW_BY_2026_OFFICIAL
-        lbfw_label = "2026 official Bayern LBFW (VDEK/KGSH)"
+        lbfw_eur = LBFW_BY_2026_VDEK
+        lbfw_label = "2026 Bayern LBFW ohne Ausgleiche (vdek 28.05.2026)"
 
-    extra_note = "StMGP Dec-8 selective-LG split (Bogenhausen 6 / Harlaching 4 / Neuperlach 0)"
+    extra_note = "Synthetic asymmetric selective-LG profile (6 / 4 / 0 / 0 across Campuses A–D)"
     stmgp_summary = None
     if stmgp_file is not None and Path(stmgp_file).exists():
         stmgp_df = read_stmgp_assignments(Path(stmgp_file))
@@ -303,14 +301,14 @@ def run_by_demo(
         workdir=workdir,
         land=LAND_BY,
         land_name="Bayern",
-        cluster_name="München Klinik Verbund (DE-BY)",
-        group_id="MUENCHEN-KLINIK-BY",
-        sites_spec=BY_CLUSTER_MUENCHEN,
+        cluster_name="Modellverbund Oberbayern (Synthetisches BY-Stadtmodell)",
+        group_id="SYNTH-BY-MODEL",
+        sites_spec=BY_DEMO_CLUSTER,
         lbfw_eur=lbfw_eur,
         lbfw_label=lbfw_label,
         file_prefix="by",
-        transition_note="Legally binding from **01.01.2028** (2027 remains legacy billing)",
-        geography_note="across urban Munich driving distances (7–18 km road -> 86–91% patient retention across all 4 campuses)",
+        transition_note="Transition planning horizon (2027–2030)",
+        geography_note="across dense urban grid distances (5–13 km road -> 88–92% patient retention across all 4 model campuses)",
         inek_dir=inek_dir,
         cost_matrix_path=cost_matrix_path,
         inek_pub_path=inek_pub_path,
@@ -328,9 +326,13 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="vektor-demo-by", description=__doc__.splitlines()[0])
     parser.add_argument("--workdir", type=Path, default=PROJECT_ROOT / "data" / "demo_by")
     parser.add_argument("--inek-dir", type=Path, help="folder with InEK 2027 catalogs, Kostenmatrix and DatenBrowser exports")
-    parser.add_argument("--lbfw-mode", choices=["2026_official", "2026_tarif", "2027_projected"], default="2026_official")
+    parser.add_argument(
+        "--lbfw-mode",
+        choices=["2026_vdek", "2026_tarif", "2027_projected"],
+        default="2026_vdek",
+    )
     parser.add_argument("--cost-matrix", type=Path, help="optional InEK Report-Browser cost matrix (.xlsx/.csv)")
-    parser.add_argument("--inek-pub", type=Path, help="optional post-Feb-28 InEK per-Träger Vorhaltevolumen file")
+    parser.add_argument("--inek-pub", type=Path, help="optional InEK per-Träger Vorhaltevolumen publication file")
     parser.add_argument("--gba-dir", type=Path, help="optional folder of G-BA Qualitätsbericht XML files")
     parser.add_argument("--stmgp-file", type=Path, help="optional StMGP Bayern Leistungsgruppen export (.csv/.xlsx)")
     args = parser.parse_args(argv)

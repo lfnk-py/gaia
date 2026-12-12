@@ -1,10 +1,11 @@
-"""InEK post-Feb-28 per-Träger Vorhaltevolumen harvester and BW hospital directory loader.
+"""InEK per-Träger Vorhaltevolumen publication loader (§ 37 KHG).
 
-After 28.02.2027, InEK publishes 2027 Vorhaltevolumen per Träger and Leistungsgruppe for every
-Sprinter Bundesland (13 of 16 states including Baden-Württemberg that report LG assignments by
-31.12.2026). This module converts that official workbook/CSV directly into the three German
-cartridge tables (`ref_lg_assignment`, `ref_site_lg_basis`, `ref_land_lg_volume`), replacing
-noisy G-BA proxies with exact statutory competitor market shares.
+Converts InEK's published per-Träger / per-site Vorhaltevolumen tables (scheduled for release
+following state Leistungsgruppen assignment notices) into the three German warehouse cartridge
+tables (`ref_lg_assignment`, `ref_site_lg_basis`, `ref_land_lg_volume`), replacing G-BA or
+synthetic proxies with published competitor market shares.
+
+Note: Verify exact column headers and InEK usage terms against the live publication when released.
 """
 
 from __future__ import annotations

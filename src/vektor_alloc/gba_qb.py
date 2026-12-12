@@ -7,10 +7,11 @@ counts) directly from official G-BA XML files obtained via qb-datenportal.g-ba.d
 Also computes road-adjusted inter-site distances (Haversine x road detour factor) and distance-
 decay patient retention matrices for consolidation.Settings.retention.
 
-Commercial-use reminder (§ 3 ANB G-BA Datenportal):
-  * Declare commercial use on the Qb-Datenportal order form.
-  * Cite the G-BA source and reporting year in every published output.
-  * Notify the G-BA before distributing outputs that name individual hospitals.
+Licensing & redistribution reminder (G-BA Qb-Datenportal ANB, https://qb-datenportal.g-ba.de/anb):
+  * § 2 & § 3 ANB: Free of charge, but requires a completed Auftragsformular declaring any redistribution.
+  * § 4 & § 5 ANB: Redistribution requires prominent attribution (§ 136b Abs. 1 S. 1 Nr. 3 SGB V / Qb-R),
+    a partial-excerpt disclaimer pointing to www.g-ba.de/qualitaetsberichte, and pass-through of § 5 ANB.
+  * § 9 ANB: Violations of §§ 4 or 5 carry a contractual penalty (Vertragsstrafe).
 """
 
 from __future__ import annotations
@@ -239,15 +240,16 @@ def retention_from_coordinates(
     return pd.DataFrame(rows, columns=["from_site", "to_site", "road_km", "retention"])
 
 
-def gba_notice_checklist(report_year: int = 2024, names_individual_hospitals: bool = True) -> list[str]:
-    """Return mandatory G-BA Qualitätsbericht commercial-use compliance steps."""
+def gba_notice_checklist(report_year: int = 2024, redistributes_excerpts: bool = True) -> list[str]:
+    """Return mandatory G-BA Qualitätsbericht ANB compliance steps (https://qb-datenportal.g-ba.de/anb)."""
     steps = [
-        f"Cite source: Gemeinsamer Bundesausschuss (G-BA), Qualitätsberichte der Krankenhäuser, Berichtsjahr {report_year}.",
-        "Confirm commercial use was declared on the Qb-Datenportal order form (§ 3 ANB).",
+        f"Cite source (§ 4/§ 5 ANB): Gemeinsamer Bundesausschuss (G-BA), Qualitätsberichte der Krankenhäuser "
+        f"nach § 136b Abs. 1 S. 1 Nr. 3 SGB V i.V.m. Qb-R, Berichtsjahr {report_year}.",
+        "Confirm completed Auftragsformular declaring planned redistribution (§ 2 & § 3 ANB; free of charge).",
     ]
-    if names_individual_hospitals:
+    if redistributes_excerpts:
         steps.append(
-            "Notify the G-BA before external distribution of any dossier naming individual hospitals "
-            "(not required once replaced by post-Feb-28 InEK public Vorhaltevolumen data)."
+            "Include mandatory partial-excerpt disclaimer pointing to www.g-ba.de/qualitaetsberichte and flow "
+            "down § 5 ANB duties to recipients (non-compliance subject to § 9 ANB Vertragsstrafe)."
         )
     return steps

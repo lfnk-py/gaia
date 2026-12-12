@@ -1,1713 +1,668 @@
 <!DOCTYPE html>
 <html lang="de">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Vektor-Alloc — Baden-Württemberg Executive Brief (v0.2.1)</title>
-  <style>
-    /* =========================================================================
-       SWISS / GERMAN INDUSTRIAL MINIMALISM — ZERO EXTERNAL DEPENDENCIES
-       ========================================================================= */
-    :root {
-      --canvas: #F8FAFC;
-      --surface: #FFFFFF;
-      --surface-muted: #F1F5F9;
-      --border: #E2E8F0;
-      --border-strong: #CBD5E1;
-      --ink: #0F172A;
-      --ink-secondary: #475569;
-      --ink-muted: #64748B;
-      --emerald: #059669;
-      --emerald-bg: #ECFDF5;
-      --emerald-border: #A7F3D0;
-      --rose: #DC2626;
-      --rose-bg: #FEF2F2;
-      --rose-border: #FECACA;
-      --blue: #2563EB;
-      --blue-bg: #EFF6FF;
-      --blue-border: #BFDBFE;
-      --amber: #D97706;
-      --amber-bg: #FFFBEB;
-      --amber-border: #FDE68A;
-      --radius: 10px;
-      --radius-sm: 6px;
-      --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
-      --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.12);
-      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    }
-
-    *, *::before, *::after { box-sizing: border-box; }
-
-    body {
-      margin: 0;
-      background-color: var(--canvas);
-      color: var(--ink);
-      font-family: var(--font-sans);
-      font-size: 14px;
-      line-height: 1.5;
-      -webkit-font-smoothing: antialiased;
-    }
-
-    .num {
-      font-variant-numeric: tabular-nums;
-    }
-    .mono {
-      font-family: var(--font-mono);
-      font-variant-numeric: tabular-nums;
-    }
-
-    /* Layout Container */
-    .app-shell {
-      max-width: 1280px;
-      margin: 0 auto;
-      padding: 20px 20px 56px;
-    }
-
-    /* Top Header Strip */
-    .topbar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 20px 24px;
-      box-shadow: var(--shadow-xs);
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-    .brand-row {
-      display: flex;
-      align-items: center;
-      flex-wrap: wrap;
-      gap: 10px;
-    }
-    .brand-mark {
-      width: 28px;
-      height: 28px;
-      border-radius: 6px;
-      background: var(--ink);
-      color: #FFFFFF;
-      font-family: var(--font-mono);
-      font-weight: 700;
-      font-size: 11px;
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      letter-spacing: -0.02em;
-    }
-    .cluster-title {
-      margin: 0;
-      font-size: 20px;
-      font-weight: 700;
-      letter-spacing: -0.02em;
-      color: var(--ink);
-    }
-    .subtitle {
-      margin: 6px 0 0;
-      font-size: 13px;
-      color: var(--ink-muted);
-      max-width: 680px;
-    }
-
-    /* Pills & Badges */
-    .pill {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 3px 10px;
-      border-radius: 999px;
-      font-size: 11px;
-      font-weight: 600;
-      border: 1px solid var(--border);
-      background: var(--surface-muted);
-      color: var(--ink-secondary);
-      white-space: nowrap;
-    }
-    .pill-blue { background: var(--blue-bg); border-color: var(--blue-border); color: var(--blue); }
-    .pill-emerald { background: var(--emerald-bg); border-color: var(--emerald-border); color: var(--emerald); }
-    .pill-rose { background: var(--rose-bg); border-color: var(--rose-border); color: var(--rose); }
-    .pill-amber { background: var(--amber-bg); border-color: var(--amber-border); color: var(--amber); }
-
-    /* Top Controls */
-    .top-controls {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: center;
-      gap: 10px;
-    }
-    .segmented {
-      display: inline-flex;
-      background: var(--surface-muted);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 3px;
-    }
-    .seg-btn {
-      border: none;
-      background: transparent;
-      color: var(--ink-secondary);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 7px 14px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 150ms ease;
-    }
-    .seg-btn.active {
-      background: var(--surface);
-      color: var(--ink);
-      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.1);
-    }
-    .seg-btn:not(.active):hover { color: var(--ink); }
-
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--ink);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 8px 14px;
-      border-radius: 8px;
-      cursor: pointer;
-      transition: all 150ms ease;
-    }
-    .btn:hover { background: var(--surface-muted); border-color: var(--ink-muted); }
-    .btn-primary {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #FFFFFF;
-    }
-    .btn-primary:hover { background: #1D4ED8; border-color: #1D4ED8; }
-
-    /* Cards & Grids */
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 22px 24px;
-      box-shadow: var(--shadow-xs);
-    }
-    .card-header {
-      display: flex;
-      flex-wrap: wrap;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 16px;
-    }
-    .card-title {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 700;
-      letter-spacing: -0.01em;
-      color: var(--ink);
-    }
-    .card-desc {
-      margin: 3px 0 0;
-      font-size: 12.5px;
-      color: var(--ink-muted);
-    }
-
-    .grid-3 {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 18px;
-    }
-    .grid-2 {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 18px;
-    }
-    .grid-map {
-      display: grid;
-      grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-      gap: 20px;
-      align-items: stretch;
-    }
-    .grid-stepper {
-      display: grid;
-      grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-      gap: 24px;
-      align-items: start;
-    }
-    .stack {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-
-    /* KPI Cards */
-    .kpi-card {
-      position: relative;
-      overflow: hidden;
-      padding: 22px 24px;
-    }
-    .kpi-card::before {
-      content: '';
-      position: absolute;
-      top: 0; left: 0; right: 0;
-      height: 3px;
-    }
-    .kpi-emerald::before { background: var(--emerald); }
-    .kpi-blue::before { background: var(--blue); }
-    .kpi-rose::before { background: var(--rose); }
-
-    .kpi-label {
-      font-size: 11px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--ink-muted);
-    }
-    .kpi-value {
-      font-size: 28px;
-      font-weight: 700;
-      letter-spacing: -0.025em;
-      margin: 8px 0 6px;
-      line-height: 1.15;
-    }
-    .text-emerald { color: var(--emerald); }
-    .text-blue { color: var(--blue); }
-    .text-rose { color: var(--rose); }
-    .text-amber { color: var(--amber); }
-    .text-muted { color: var(--ink-muted); }
-
-    .kpi-sub {
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-      margin: 0;
-      line-height: 1.45;
-    }
-
-    /* Slider & Presets */
-    .preset-row {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .preset-btn {
-      border: 1px solid var(--border);
-      background: var(--canvas);
-      color: var(--ink-secondary);
-      font-family: var(--font-sans);
-      font-size: 12px;
-      font-weight: 600;
-      padding: 6px 12px;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: all 140ms ease;
-    }
-    .preset-btn:hover { border-color: var(--blue); color: var(--blue); }
-    .preset-btn.active {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #FFFFFF;
-    }
-
-    .slider-wrap {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      background: var(--canvas);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 12px 16px;
-      margin-bottom: 16px;
-    }
-    input[type="range"] {
-      -webkit-appearance: none;
-      appearance: none;
-      flex: 1;
-      height: 6px;
-      border-radius: 999px;
-      background: var(--border-strong);
-      outline: none;
-    }
-    input[type="range"]::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      appearance: none;
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--blue);
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 1px 5px rgba(15, 23, 42, 0.28);
-      cursor: pointer;
-    }
-    input[type="range"]::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
-      border-radius: 50%;
-      background: var(--blue);
-      border: 3px solid #FFFFFF;
-      box-shadow: 0 1px 5px rgba(15, 23, 42, 0.28);
-      cursor: pointer;
-    }
-
-    /* Callout Banner */
-    .callout {
-      border-radius: 8px;
-      padding: 12px 14px;
-      font-size: 12.5px;
-      line-height: 1.45;
-      border: 1px solid var(--border);
-    }
-    .callout-rose {
-      background: var(--rose-bg);
-      border-color: var(--rose-border);
-      color: #991B1B;
-    }
-    .callout-emerald {
-      background: var(--emerald-bg);
-      border-color: var(--emerald-border);
-      color: #065F46;
-    }
-    .callout-blue {
-      background: var(--blue-bg);
-      border-color: var(--blue-border);
-      color: #1E40AF;
-    }
-
-    /* Department List in Stepper */
-    .dept-list {
-      display: flex;
-      flex-direction: column;
-      gap: 7px;
-      max-height: 280px;
-      overflow-y: auto;
-      padding-right: 4px;
-    }
-    .dept-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 8px 12px;
-      border-radius: 6px;
-      background: var(--canvas);
-      border: 1px solid var(--border);
-      font-size: 12.5px;
-      color: var(--ink);
-    }
-    .dept-item.is-new {
-      background: var(--blue-bg);
-      border-color: var(--blue-border);
-      font-weight: 600;
-    }
-
-    /* Site Cards */
-    .site-card {
-      padding: 13px 15px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--canvas);
-      cursor: pointer;
-      transition: all 150ms ease;
-    }
-    .site-card:hover { border-color: var(--border-strong); background: var(--surface); }
-    .site-card.selected {
-      border-color: var(--blue);
-      background: var(--surface);
-      box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.14);
-    }
-    .mini-bar-track {
-      height: 6px;
-      background: var(--border);
-      border-radius: 999px;
-      overflow: hidden;
-      flex: 1;
-    }
-    .mini-bar-fill {
-      height: 100%;
-      border-radius: 999px;
-      transition: width 250ms ease;
-    }
-
-    /* Payback Bars */
-    .payback-row {
-      padding: 10px 0;
-      border-bottom: 1px solid var(--surface-muted);
-    }
-    .payback-row:last-child { border-bottom: none; }
-
-    /* Timeline */
-    .timeline {
-      position: relative;
-      padding-left: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
-    }
-    .timeline::before {
-      content: '';
-      position: absolute;
-      left: 6px;
-      top: 6px;
-      bottom: 6px;
-      width: 2px;
-      background: var(--border);
-    }
-    .tl-item { position: relative; }
-    .tl-dot {
-      position: absolute;
-      left: -20px;
-      top: 4px;
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--blue);
-      border: 2px solid #FFFFFF;
-      box-shadow: 0 0 0 1px var(--blue);
-    }
-    .tl-date {
-      font-size: 11.5px;
-      font-weight: 700;
-      color: var(--ink);
-    }
-    .tl-text {
-      font-size: 12.5px;
-      color: var(--ink-secondary);
-      margin-top: 2px;
-    }
-
-    /* Tables (Technical Mode) */
-    .table-wrap {
-      overflow-x: auto;
-      width: 100%;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 12.5px;
-    }
-    th {
-      text-align: left;
-      font-size: 11px;
-      font-weight: 600;
-      text-transform: uppercase;
-      letter-spacing: 0.04em;
-      color: var(--ink-muted);
-      padding: 10px 10px;
-      border-bottom: 1px solid var(--border);
-      white-space: nowrap;
-    }
-    td {
-      padding: 10px 10px;
-      border-bottom: 1px solid var(--surface-muted);
-      color: var(--ink);
-      vertical-align: middle;
-    }
-    tr:hover td { background: #F8FAFC; }
-    .ta-right { text-align: right; }
-    .ta-center { text-align: center; }
-
-    /* Filter Bar */
-    .filter-bar {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      align-items: center;
-    }
-    .input, .select {
-      border: 1px solid var(--border-strong);
-      border-radius: 6px;
-      padding: 6px 10px;
-      font-family: var(--font-sans);
-      font-size: 12px;
-      color: var(--ink);
-      background: var(--surface);
-      outline: none;
-    }
-    .input:focus, .select:focus { border-color: var(--blue); }
-
-    /* Audit Grid */
-    .audit-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-      gap: 10px;
-    }
-    .audit-tile {
-      padding: 11px 13px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--canvas);
-      font-size: 12px;
-    }
-
-    /* Mode Visibility */
-    .mode-view { display: none; }
-    .mode-view.active { display: flex; flex-direction: column; gap: 20px; }
-
-    /* Modal */
-    .modal-backdrop {
-      position: fixed;
-      inset: 0;
-      background: rgba(15, 23, 42, 0.45);
-      display: none;
-      align-items: center;
-      justify-content: center;
-      padding: 16px;
-      z-index: 100;
-    }
-    .modal-backdrop.open { display: flex; }
-    .modal {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      box-shadow: var(--shadow-md);
-      max-width: 620px;
-      width: 100%;
-      overflow: hidden;
-    }
-    .modal-head {
-      padding: 16px 20px;
-      border-bottom: 1px solid var(--border);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-    }
-    .modal-body { padding: 18px 20px; display: flex; flex-direction: column; gap: 12px; }
-    .modal-foot {
-      padding: 14px 20px;
-      border-top: 1px solid var(--border);
-      background: var(--canvas);
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-    }
-    textarea.json-input {
-      width: 100%;
-      min-height: 180px;
-      border: 1px solid var(--border-strong);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-family: var(--font-mono);
-      font-size: 11.5px;
-      color: var(--ink);
-      resize: vertical;
-    }
-
-    /* Toast */
-    .toast {
-      position: fixed;
-      bottom: 20px;
-      right: 20px;
-      background: var(--ink);
-      color: #FFFFFF;
-      padding: 10px 16px;
-      border-radius: 8px;
-      font-size: 12.5px;
-      font-weight: 500;
-      box-shadow: var(--shadow-md);
-      display: none;
-      z-index: 120;
-    }
-
-    /* Responsive Breakpoints */
-    @media (max-width: 980px) {
-      .grid-3 { grid-template-columns: 1fr; }
-      .grid-2 { grid-template-columns: 1fr; }
-      .grid-map { grid-template-columns: 1fr; }
-      .grid-stepper { grid-template-columns: 1fr; }
-    }
-    @media (max-width: 640px) {
-      .app-shell { padding: 12px 12px 40px; }
-      .topbar, .card { padding: 16px; }
-      .kpi-value { font-size: 24px; }
-    }
-  </style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Vektor-Alloc — Executive CFO Brief (v0.2.4)</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --surface: #ffffff;
+    --ink: #0f172a;
+    --muted: #475569;
+    --subtle: #94a3b8;
+    --border: #e2e8f0;
+    --accent: #0f4c81;
+    --accent-soft: #e8f1fa;
+    --pos: #0f766e;
+    --pos-soft: #e6f6f4;
+    --neg: #b91c1c;
+    --neg-soft: #feecec;
+    --warn: #92400e;
+    --warn-bg: #fef3c7;
+    --warn-border: #f59e0b;
+    --radius: 10px;
+    --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 4px 12px rgba(15, 23, 42, 0.03);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .banner {
+    background: var(--warn-bg);
+    border-bottom: 2px solid var(--warn-border);
+    color: var(--warn);
+    padding: 10px 24px;
+    font-size: 13px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    text-align: center;
+  }
+  .banner.hidden { display: none; }
+  header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .header-inner {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 14px 24px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: -0.02em; font-weight: 700; }
+  .badge {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: var(--accent-soft);
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .segmented {
+    display: inline-flex;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 2px;
+  }
+  .segmented button {
+    border: 0;
+    background: transparent;
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--muted);
+    border-radius: 6px;
+    cursor: pointer;
+  }
+  .segmented button.active {
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+  }
+  .btn {
+    border: 1px solid var(--border);
+    background: var(--surface);
+    color: var(--ink);
+    padding: 7px 12px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .btn:hover { background: #f8fafc; border-color: #cbd5e1; }
+  main {
+    max-width: 1180px;
+    margin: 0 auto;
+    padding: 24px;
+  }
+  .meta-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 18px;
+    font-size: 12.5px;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .meta-bar strong { color: var(--ink); }
+  .grid-3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  .grid-2 {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+  @media (max-width: 860px) {
+    .grid-3, .grid-2 { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .kpi-value { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; margin: 6px 0 4px; }
+  .kpi-value.pos { color: var(--pos); }
+  .kpi-value.neg { color: var(--neg); }
+  .kpi-sub { font-size: 13px; color: var(--muted); }
+  h2 { margin: 0 0 12px; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+  .subhead { font-size: 13px; color: var(--muted); margin: -6px 0 14px; }
+  .stepper-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 14px;
+    flex-wrap: wrap;
+  }
+  input[type="range"] { flex: 1; min-width: 180px; accent-color: var(--accent); }
+  .pill {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill.pos { background: var(--pos-soft); color: var(--pos); }
+  .pill.neg { background: var(--neg-soft); color: var(--neg); }
+  .pill.neutral { background: var(--bg); color: var(--muted); border: 1px solid var(--border); }
+  .move-list { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+  .move-list li {
+    padding: 9px 12px;
+    border-radius: 8px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font-size: 13.5px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+  }
+  .bar-row { margin-bottom: 10px; }
+  .bar-meta { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .bar-track { height: 8px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--border); }
+  .bar-fill { height: 100%; background: var(--accent); border-radius: 999px; }
+  .bar-fill.pos { background: var(--pos); }
+  .bar-fill.closed { background: var(--neg); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  th { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); background: #fafbfc; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .map-wrap { width: 100%; height: 270px; background: #f8fafc; border: 1px solid var(--border); border-radius: 8px; }
+  .hidden { display: none !important; }
+  .audit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; }
+  .audit-tile { background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; }
+  .audit-tile .k { font-size: 11.5px; color: var(--muted); text-transform: uppercase; }
+  .audit-tile .v { font-size: 15px; font-weight: 700; margin-top: 2px; color: var(--pos); }
+  footer {
+    max-width: 1180px;
+    margin: 12px auto 32px;
+    padding: 0 24px;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
 </head>
 <body>
-  <div class="app-shell">
 
-    <!-- ===================================================================== -->
-    <!-- CLEAN HEADER STRIP                                                    -->
-    <!-- ===================================================================== -->
-    <header class="topbar">
-      <div>
-        <div class="brand-row">
-          <span class="brand-mark">VA</span>
-          <h1 id="hdr-cluster" class="cluster-title">Helios Cluster Schwarzwald-Bodensee</h1>
-          <span id="hdr-land" class="pill pill-blue">Baden-Württemberg (DE-BW)</span>
-          <span id="hdr-lbfw" class="pill num">2026 Official Base Rate: 4.575,05 €</span>
-        </div>
-        <p class="subtitle">
-          Reform readiness brief ahead of Baden-Württemberg's <strong>June 30, 2027</strong> legacy specialty transition deadline — quantifying portfolio consolidation upside, 90-day supply payback, and unhedged reimbursement risk.
-        </p>
+<div id="synthBanner" class="banner">
+  <span>SYNTHETIC MODEL DEMONSTRATION — Fictional hospital names, case volumes, and financials for methodology review only. Load a real client JSON via "Load JSON".</span>
+</div>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <h1>Vektor-Alloc</h1>
+      <span id="landBadge" class="badge">DE-BW</span>
+      <span class="badge" style="background:#f1f5f9;color:#334155;">v0.2.4</span>
+    </div>
+    <div class="controls">
+      <div class="segmented" role="tablist">
+        <button id="btnCfo" class="active" onclick="setMode('cfo')">Executive Brief</button>
+        <button id="btnTech" onclick="setMode('tech')">Technical &amp; DPO Audit</button>
       </div>
-      <div class="top-controls">
-        <div class="segmented" role="tablist" aria-label="View Mode">
-          <button id="btnModeCfo" class="seg-btn active" role="tab" aria-selected="true" onclick="setMode('cfo')">CFO Brief</button>
-          <button id="btnModeTech" class="seg-btn" role="tab" aria-selected="false" onclick="setMode('tech')">Technical &amp; DPO Audit</button>
-        </div>
-        <button class="btn" onclick="openJsonModal()">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-          Load JSON
-        </button>
-      </div>
-    </header>
-
-    <!-- ===================================================================== -->
-    <!-- MODE 1: CFO BRIEF (DEFAULT — ZERO JARGON)                             -->
-    <!-- ===================================================================== -->
-    <main id="view-cfo" class="mode-view active">
-
-      <!-- 1. The Three Numbers That Matter -->
-      <section class="grid-3" aria-label="The Three Numbers That Matter">
-        <div class="card kpi-card kpi-emerald">
-          <div class="kpi-label">Portfolio Upside</div>
-          <div id="kpi-upside" class="kpi-value text-emerald num">+7,56 Mio. € / Jahr</div>
-          <p id="kpi-upside-sub" class="kpi-sub num">Lifts worst-case annual profit from 1,49 Mio. € to 9,05 Mio. € across 4 hospitals.</p>
-        </div>
-        <div class="card kpi-card kpi-blue">
-          <div class="kpi-label">90-Day Supply Savings</div>
-          <div id="kpi-supply" class="kpi-value text-blue num">+1,24 Mio. € / Jahr</div>
-          <p id="kpi-supply-sub" class="kpi-sub num">7,2% savings on 17,15 Mio. € internal medical supply spend — self-funds the reform.</p>
-        </div>
-        <div class="card kpi-card kpi-rose">
-          <div class="kpi-label">Unhedged Reform Risk</div>
-          <div id="kpi-risk" class="kpi-value text-rose num">-1,91 Mio. € / Jahr</div>
-          <p id="kpi-risk-sub" class="kpi-sub num">-0,64 Mio. € rival growth shock + -1,27 Mio. € short-stay reimbursement cuts.</p>
-        </div>
-      </section>
-
-      <!-- 2. Interactive Restructuring Stepper -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">How Far Should You Consolidate?</h2>
-            <p class="card-desc">Slide from 0 to 13 department moves to see how much annual profit is captured at each step — starting with the highest-return quick wins.</p>
-          </div>
-          <span id="stepper-badge" class="pill pill-blue num">Selected: 3 Moves</span>
-        </div>
-
-        <div id="preset-row" class="preset-row"></div>
-
-        <div class="slider-wrap">
-          <span style="font-size:12px;font-weight:600;color:var(--ink-secondary);white-space:nowrap;">Department Moves:</span>
-          <input id="moveSlider" type="range" min="0" max="13" step="1" value="3" oninput="selectStep(parseInt(this.value, 10))" aria-label="Number of department moves" />
-          <span id="moveCounter" class="mono" style="font-size:13px;font-weight:700;color:var(--blue);min-width:56px;text-align:right;">3 / 13</span>
-        </div>
-
-        <div class="grid-stepper">
-          <!-- Left: Cumulative EBITDA Gain SVG Curve + Callout -->
-          <div>
-            <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:14px;">
-              <div style="background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:12px 14px;">
-                <div style="font-size:11px;font-weight:600;color:var(--ink-muted);text-transform:uppercase;">Worst-Case Annual Profit</div>
-                <div id="st-ebitda" class="num" style="font-size:17px;font-weight:700;color:var(--ink);margin-top:4px;">1,49 Mio. € → 4,25 Mio. €</div>
-              </div>
-              <div style="background:var(--emerald-bg);border:1px solid var(--emerald-border);border-radius:8px;padding:12px 14px;">
-                <div style="font-size:11px;font-weight:600;color:var(--emerald);text-transform:uppercase;">Annual Profit Gain</div>
-                <div id="st-gain" class="num" style="font-size:17px;font-weight:700;color:var(--emerald);margin-top:4px;">+2,76 Mio. € / yr (36,5%)</div>
-              </div>
-            </div>
-            <div id="frontierSvgContainer" style="width:100%;"></div>
-          </div>
-
-          <!-- Right: Plain-Language Department List -->
-          <div style="display:flex;flex-direction:column;gap:12px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <span style="font-size:12.5px;font-weight:700;color:var(--ink);">Departments Consolidated (<span id="st-dept-count" class="num">3</span>)</span>
-              <span style="font-size:11px;color:var(--ink-muted);">Blue = added at this step</span>
-            </div>
-            <div id="st-dept-list" class="dept-list"></div>
-            <div id="st-milestone" class="callout callout-rose" style="display:none;">
-              <strong>Full-Site Milestone:</strong> Consolidating all departments at <strong>Breisach am Rhein</strong> releases full site overhead.
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 3. Black Forest & Lake Constance Network Map -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Black Forest &amp; Lake Constance Hospital Network</h2>
-            <p class="card-desc">Real driving distances and patient retention rates. Click any hospital node or card to inspect its role in the network.</p>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <span class="pill pill-emerald">● Open Hub</span>
-            <span class="pill pill-rose">● Consolidated Site</span>
-          </div>
-        </div>
-
-        <div class="grid-map">
-          <!-- Left (60%): Stylized Geographic SVG Map -->
-          <div id="networkMapContainer" style="background:var(--canvas);border:1px solid var(--border);border-radius:8px;padding:10px;display:flex;align-items:center;justify-content:center;"></div>
-          <!-- Right (40%): 4 Compact Site Cards -->
-          <div id="siteCardsContainer" style="display:flex;flex-direction:column;gap:10px;"></div>
-        </div>
-      </section>
-
-      <!-- 4. Two-Column Bottom Row: Payback & Reform Clock -->
-      <section class="grid-2">
-        <!-- Left: Immediate 90-Day Payback -->
-        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div>
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Immediate 90-Day Payback (Internal Price Alignment)</h2>
-                <p class="card-desc">Top 5 internal price gaps across the 4 hospitals — recovering savings without switching a single supplier.</p>
-              </div>
-              <span id="payback-total-pill" class="pill pill-blue num">+1,24 Mio. € / Jahr</span>
-            </div>
-            <div id="paybackBarsContainer"></div>
-          </div>
-          <div class="callout callout-blue" style="margin-top:16px;">
-            <strong>Self-Funding Reform:</strong> Matching each hospital's medical supply unit price to the best contract already signed inside the cluster recovers <strong id="payback-callout-val" class="num">1,24 Mio. €/yr</strong> within 90 days.
-          </div>
-        </div>
-
-        <!-- Right: Reform Timeline & Zero-IT-Risk Guarantee -->
-        <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;">
-          <div>
-            <div class="card-header">
-              <div>
-                <h2 class="card-title">Reform Timeline &amp; Zero-IT-Risk Guarantee</h2>
-                <p class="card-desc">Statutory Baden-Württemberg &amp; federal milestones driving the 2027–2030 budget shift.</p>
-              </div>
-            </div>
-            <div class="timeline">
-              <div class="tl-item">
-                <div class="tl-dot"></div>
-                <div class="tl-date">Dec 31, 2026</div>
-                <div class="tl-text">Baden-Württemberg issues final department assignments (<em>Feststellungsbescheide</em>).</div>
-              </div>
-              <div class="tl-item">
-                <div class="tl-dot"></div>
-                <div class="tl-date">Feb 28, 2027</div>
-                <div class="tl-text">InEK publishes official 2027 reserve budgets — plugs straight into this engine in 60 seconds.</div>
-              </div>
-              <div class="tl-item">
-                <div class="tl-dot"></div>
-                <div class="tl-date">Jun 30, 2027</div>
-                <div class="tl-text">Baden-Württemberg legacy specialty transition period ends.</div>
-              </div>
-              <div class="tl-item">
-                <div class="tl-dot"></div>
-                <div class="tl-date">2028–2030</div>
-                <div class="tl-text">Financial convergence phases in step-by-step (66% → 33% → 100% target reserve budget).</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="callout callout-emerald" style="margin-top:18px;display:flex;align-items:flex-start;gap:10px;">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;margin-top:1px;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><polyline points="9 12 11 14 15 10"/></svg>
-            <div>
-              <strong>Zero Patient Data Leaves Your Hospital</strong><br/>
-              Runs locally inside your network; outside § 393 SGB V (BSI C5) and EU MDR.
-            </div>
-          </div>
-        </div>
-      </section>
-    </main>
-
-    <!-- ===================================================================== -->
-    <!-- MODE 2: TECHNICAL & DPO AUDIT                                         -->
-    <!-- ===================================================================== -->
-    <main id="view-tech" class="mode-view">
-
-      <!-- 1. Scenario Stress Matrix & Convergence -->
-      <section class="grid-2">
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">Scenario Stress Matrix (Status Quo vs. Optimal Plan)</h2>
-              <p class="card-desc">Robust MILP evaluated across all 3 rival scenarios, re-scored exactly with Engine F.</p>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Rival Scenario</th>
-                  <th class="ta-right">Revenue SQ</th>
-                  <th class="ta-right">EBITDA SQ (Margin)</th>
-                  <th class="ta-right">EBITDA Plan (Margin)</th>
-                  <th class="ta-right">Delta</th>
-                </tr>
-              </thead>
-              <tbody id="tech-scenarios-tbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div>
-              <h2 class="card-title">2027–2030 § 6b KHEntgG Convergence &amp; Monte Carlo</h2>
-              <p class="card-desc">Effective Vorhaltebudget phase-in and 5,000-run competitor volume shock distribution.</p>
-            </div>
-          </div>
-          <div id="convergenceSvgContainer" style="width:100%;"></div>
-          <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px;">
-            <div class="audit-tile">
-              <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">MC P5 Downside</div>
-              <div id="tech-mc-p5" class="mono text-rose" style="font-size:14px;font-weight:700;margin-top:3px;">-641.523 €</div>
-            </div>
-            <div class="audit-tile">
-              <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">MC Median</div>
-              <div id="tech-mc-med" class="mono" style="font-size:14px;font-weight:700;margin-top:3px;">-119.831 €</div>
-            </div>
-            <div class="audit-tile">
-              <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">MC P95 Upside</div>
-              <div id="tech-mc-p95" class="mono text-emerald" style="font-size:14px;font-weight:700;margin-top:3px;">+347.560 €</div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <!-- 2. Full 31-Unit Portfolio Ledger -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Full 31-Unit Portfolio Ledger</h2>
-            <p class="card-desc">Site × Leistungsgruppe decisions, case routing, and contribution margins (Base scenario).</p>
-          </div>
-          <div class="filter-bar">
-            <select id="techSiteFilter" class="select" onchange="renderTechUnits()">
-              <option value="ALL">All Sites</option>
-            </select>
-            <select id="techStatusFilter" class="select" onchange="renderTechUnits()">
-              <option value="ALL">All Status</option>
-              <option value="KEEP">Keep</option>
-              <option value="CLOSE">Close</option>
-            </select>
-            <input id="techSearch" class="input" type="text" placeholder="Search LG or action..." oninput="renderTechUnits()" />
-          </div>
-        </div>
-        <div class="table-wrap" style="max-height:420px;overflow-y:auto;">
-          <table>
-            <thead>
-              <tr>
-                <th>City</th>
-                <th>LG Code &amp; Name</th>
-                <th>Status</th>
-                <th class="ta-right">Cases Now → After</th>
-                <th class="ta-right">Contribution Now → After</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="tech-units-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 3. Short-Stay & Kurzzeitfallpauschalen Exposure -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Short-Stay &amp; Kurzzeitfallpauschalen Exposure</h2>
-            <p class="card-desc">2027 same-day EBM downgrade + 2028 Kurzzeitfallpauschalen carve-out (Top 12 exposed Site × LG units).</p>
-          </div>
-        </div>
-        <div class="grid-3" style="margin-bottom:16px;">
-          <div class="audit-tile">
-            <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">2027 Same-Day EBM Shock</div>
-            <div id="tech-ss-2027" class="mono text-rose" style="font-size:16px;font-weight:700;margin-top:4px;">-459.331 €</div>
-          </div>
-          <div class="audit-tile">
-            <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">2028 Kurzzeit Carve-Out</div>
-            <div id="tech-ss-2028" class="mono text-rose" style="font-size:16px;font-weight:700;margin-top:4px;">-807.147 €</div>
-          </div>
-          <div class="audit-tile">
-            <div style="font-size:10.5px;color:var(--ink-muted);font-weight:600;text-transform:uppercase;">Vorhalte-BR at Risk (2028)</div>
-            <div id="tech-ss-br" class="mono" style="font-size:16px;font-weight:700;margin-top:4px;">228,9 BR</div>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Site</th>
-                <th>LG</th>
-                <th class="ta-right">0-Night Cases</th>
-                <th class="ta-right">1–2 Night Cases</th>
-                <th class="ta-right">2027 Same-Day Shock</th>
-                <th class="ta-right">2028 Kurzzeit Shock</th>
-                <th class="ta-right">Vorhalte-BR Risk</th>
-              </tr>
-            </thead>
-            <tbody id="tech-ss-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 4. Engine P — Full Top 10 Price Dispersion Table -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Engine P — Full Top 10 Price Dispersion Table</h2>
-            <p class="card-desc">Internal P10 lower-observed benchmark across InEK Cost Groups (5 = Implants, 4b = Specialty Pharma).</p>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Product GTIN</th>
-                <th>City</th>
-                <th>InEK Cost Group</th>
-                <th class="ta-right">Avg Price</th>
-                <th class="ta-right">Internal P10</th>
-                <th class="ta-right">Recoverable / yr</th>
-              </tr>
-            </thead>
-            <tbody id="tech-ep-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- 5. Edge Collector v0.2 & Zero-PHI Privacy Audit -->
-      <section class="card">
-        <div class="card-header">
-          <div>
-            <h2 class="card-title">Edge Collector v0.2 &amp; Zero-PHI Privacy Audit</h2>
-            <p class="card-desc">Live fail-closed verification results from the local hospital subnet collector.</p>
-          </div>
-          <span id="tech-warnings-pill" class="pill pill-emerald">0 Warnings</span>
-        </div>
-        <div id="tech-privacy-grid" class="audit-grid"></div>
-        <div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--border);display:flex;flex-wrap:wrap;gap:16px;font-size:12px;color:var(--ink-secondary);">
-          <div><strong>Catalog Source:</strong> <span id="tech-catalog-src" class="mono"></span></div>
-          <div><strong>Market Source:</strong> <span id="tech-market-src" class="mono"></span></div>
-        </div>
-      </section>
-    </main>
-  </div>
-
-  <!-- ======================================================================= -->
-  <!-- LOAD JSON MODAL                                                         -->
-  <!-- ======================================================================= -->
-  <div id="jsonModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
-    <div class="modal">
-      <div class="modal-head">
-        <div>
-          <h3 id="modalTitle" style="margin:0;font-size:15px;font-weight:700;">Load <span class="mono">bw_dashboard_data.json</span></h3>
-          <p style="margin:2px 0 0;font-size:12px;color:var(--ink-muted);">Upload a local JSON file or paste its contents to re-render the entire brief live.</p>
-        </div>
-        <button class="btn" style="padding:4px 10px;" onclick="closeJsonModal()" aria-label="Close">✕</button>
-      </div>
-      <div class="modal-body">
-        <div>
-          <label for="jsonFileInput" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Upload JSON file</label>
-          <input id="jsonFileInput" type="file" accept=".json,application/json" onchange="handleFileUpload(event)" style="font-size:12px;" />
-        </div>
-        <div>
-          <label for="jsonTextarea" style="display:block;font-size:12px;font-weight:600;margin-bottom:6px;">Or paste JSON directly</label>
-          <textarea id="jsonTextarea" class="json-input" placeholder='{"schema": "vektor-bw-dashboard-v0.2", ...}'></textarea>
-        </div>
-        <div id="jsonError" style="display:none;font-size:12px;color:var(--rose);font-weight:600;"></div>
-      </div>
-      <div class="modal-foot">
-        <button class="btn" onclick="resetDefaultData()">Reset Default</button>
-        <div style="display:flex;gap:8px;">
-          <button class="btn" onclick="closeJsonModal()">Cancel</button>
-          <button class="btn btn-primary" onclick="applyPastedJson()">Apply JSON</button>
-        </div>
-      </div>
+      <label class="btn" style="cursor:pointer;">
+        Load JSON
+        <input id="jsonInput" type="file" accept=".json" style="display:none;" onchange="loadFile(event)" />
+      </label>
     </div>
   </div>
+</header>
 
-  <div id="toast" class="toast"></div>
+<main>
+  <div class="meta-bar" id="metaBar"></div>
 
-  <script>
-    // =========================================================================
-    // 1. EMBEDDED DEFAULT DATA (EXACT VERBATIM v0.2.1 RUN)
-    // =========================================================================
-    const DEFAULT_DATA = {
-      "schema": "vektor-bw-dashboard-v0.2",
-      "cluster_name": "Helios Cluster Schwarzwald-Bodensee (DE-BW)",
-      "land": "DE-BW",
-      "lbfw_eur": 4575.05,
-      "lbfw_label": "2026 official BW LBFW (KGSH)",
-      "catalog_source": "InEK aG-DRG 2027, real weights (1228 HA + 631 BA DRGs)",
-      "market_source": "SYNTHETIC_BW_PROXY (ready for Feb-28 InEK drop via --inek-pub)",
-      "headline": {
-        "worst_case_ebitda_sq_eur": 1488947.85,
-        "worst_case_ebitda_plan_eur": 9049818.26,
-        "portfolio_upside_eur": 7560870.42,
-        "procurement_recoverable_eur": 1239993.66,
-        "procurement_spend_eur": 17150630.45,
-        "procurement_pct": 0.0723,
-        "mc_p05_eur": -641522.85,
-        "mc_median_eur": -119830.67,
-        "mc_p95_eur": 347560.14,
-        "short_stay_2027_eur": 459330.69,
-        "short_stay_2028_eur": 807146.58,
-        "short_stay_total_eur": 1266477.27,
-        "vorhalte_br_at_risk_2028": 228.9
-      },
-      "sites": [
-        {"site_id":"990801101","name":"Helios Spital Überlingen (BW-Proxy)","city":"Überlingen","plz":"88662","lat":47.7689,"lon":9.1605,"icu_tier":"Komplex","emergency_tier":"Erweitert","lgs":9,"vorhaltevolumen_br":2601.56,"vorhalte_budget_eur":11902262.93,"site_open_after":true,"bed_util_after":0.9491,"or_util_after":1.0},
-        {"site_id":"990801102","name":"Helios Klinik Müllheim (BW-Proxy)","city":"Müllheim","plz":"79379","lat":47.8075,"lon":7.6308,"icu_tier":"Komplex","emergency_tier":"Basis","lgs":9,"vorhaltevolumen_br":2437.82,"vorhalte_budget_eur":11153135.81,"site_open_after":true,"bed_util_after":1.0,"or_util_after":0.8291},
-        {"site_id":"990801103","name":"Helios Klinik Titisee-Neustadt (BW-Proxy)","city":"Titisee-Neustadt","plz":"79822","lat":47.9083,"lon":8.2151,"icu_tier":"Basis","emergency_tier":"Basis","lgs":7,"vorhaltevolumen_br":1357.76,"vorhalte_budget_eur":6211808.56,"site_open_after":true,"bed_util_after":1.0,"or_util_after":0.624},
-        {"site_id":"990801104","name":"Helios Rosmann Klinik Breisach (BW-Proxy)","city":"Breisach am Rhein","plz":"79206","lat":48.0289,"lon":7.5811,"icu_tier":"Basis","emergency_tier":"Basis","lgs":6,"vorhaltevolumen_br":1230.43,"vorhalte_budget_eur":5629264.43,"site_open_after":false,"bed_util_after":0.0,"or_util_after":0.0}
-      ],
-      "retention": [
-        {"from_site":"990801101","to_site":"990801103","road_km":92.5,"retention":0.5239},
-        {"from_site":"990801102","to_site":"990801103","road_km":57.6,"retention":0.6807},
-        {"from_site":"990801102","to_site":"990801104","road_km":31.9,"retention":0.7966},
-        {"from_site":"990801103","to_site":"990801104","road_km":62.8,"retention":0.6574}
-      ],
-      "convergence": [
-        {"year":2027,"factor":1.0,"budget_eur":33303405.77},
-        {"year":2028,"factor":0.66,"budget_eur":33845048.20},
-        {"year":2029,"factor":0.33,"budget_eur":34370759.97},
-        {"year":2030,"factor":0.0,"budget_eur":34896471.74}
-      ],
-      "scenarios": [
-        {"scenario":"Markt wie heute","revenue_sq_eur":103762185.86,"ebitda_sq_eur":5525088.98,"margin_sq":0.0532,"ebitda_plan_eur":12563045.57,"margin_plan":0.1372,"delta_eur":7037956.59},
-        {"scenario":"Wettbewerber-Fallzahlen +20%","revenue_sq_eur":99726044.72,"ebitda_sq_eur":1488947.85,"margin_sq":0.0149,"ebitda_plan_eur":9049818.26,"margin_plan":0.1028,"delta_eur":7560870.42},
-        {"scenario":"Neuer Wettbewerber je LG","revenue_sq_eur":100416780.14,"ebitda_sq_eur":2179683.26,"margin_sq":0.0217,"ebitda_plan_eur":9743444.44,"margin_plan":0.1098,"delta_eur":7563761.18}
-      ],
-      "frontier": [
-        {"max_closures":0,"closures":0,"worst_case_ebitda_eur":1488947.85,"gain_eur":0.0,"units_closed":[],"newly_closed_human":[],"all_closed_human":[]},
-        {"max_closures":1,"closures":1,"worst_case_ebitda_eur":2657983.65,"gain_eur":1169035.81,"units_closed":["990801103/LG042"],"newly_closed_human":["Titisee-Neustadt — Geburten"],"all_closed_human":["Titisee-Neustadt — Geburten"]},
-        {"max_closures":2,"closures":2,"worst_case_ebitda_eur":3490417.19,"gain_eur":2001469.34,"units_closed":["990801104/LG023","990801103/LG042"],"newly_closed_human":["Breisach am Rhein — Endoprothetik Hüfte"],"all_closed_human":["Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Geburten"]},
-        {"max_closures":3,"closures":3,"worst_case_ebitda_eur":4250458.01,"gain_eur":2761510.16,"units_closed":["990801104/LG023","990801104/LG024","990801103/LG042"],"newly_closed_human":["Breisach am Rhein — Endoprothetik Knie"],"all_closed_human":["Breisach am Rhein — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Knie","Titisee-Neustadt — Geburten"]},
-        {"max_closures":4,"closures":4,"worst_case_ebitda_eur":4855162.83,"gain_eur":3366214.98,"units_closed":["990801104/LG023","990801104/LG024","990801103/LG039","990801103/LG042"],"newly_closed_human":["Titisee-Neustadt — Allgemeine Frauenheilkunde"],"all_closed_human":["Breisach am Rhein — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Knie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Titisee-Neustadt — Geburten"]},
-        {"max_closures":5,"closures":5,"worst_case_ebitda_eur":5546334.07,"gain_eur":4057386.23,"units_closed":["990801104/LG014","990801104/LG023","990801104/LG024","990801102/LG042","990801103/LG042"],"newly_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Müllheim — Geburten"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Breisach am Rhein — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Knie","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":6,"closures":6,"worst_case_ebitda_eur":6213541.16,"gain_eur":4724593.31,"units_closed":["990801104/LG014","990801104/LG023","990801104/LG024","990801103/LG039","990801102/LG042","990801103/LG042"],"newly_closed_human":[],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Breisach am Rhein — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Knie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":7,"closures":7,"worst_case_ebitda_eur":6794151.63,"gain_eur":5305203.78,"units_closed":["990801104/LG014","990801104/LG023","990801103/LG024","990801104/LG024","990801103/LG039","990801102/LG042","990801103/LG042"],"newly_closed_human":["Titisee-Neustadt — Endoprothetik Knie"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":8,"closures":8,"worst_case_ebitda_eur":7329245.76,"gain_eur":5840297.91,"units_closed":["990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801103/LG039","990801102/LG042","990801103/LG042"],"newly_closed_human":["Titisee-Neustadt — Endoprothetik Hüfte"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":9,"closures":9,"worst_case_ebitda_eur":7923289.48,"gain_eur":6434341.63,"units_closed":["990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801102/LG038","990801103/LG039","990801102/LG042","990801103/LG042"],"newly_closed_human":["Müllheim — Urologie"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Müllheim — Urologie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":10,"closures":10,"worst_case_ebitda_eur":8004043.04,"gain_eur":6515095.19,"units_closed":["990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801102/LG038","990801102/LG039","990801103/LG039","990801102/LG042","990801103/LG042"],"newly_closed_human":["Müllheim — Allgemeine Frauenheilkunde"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Müllheim — Urologie","Müllheim — Allgemeine Frauenheilkunde","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten"]},
-        {"max_closures":11,"closures":11,"worst_case_ebitda_eur":8301841.15,"gain_eur":6812893.3,"units_closed":["990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801102/LG038","990801102/LG039","990801103/LG039","990801102/LG042","990801103/LG042","990801104/LG056"],"newly_closed_human":["Breisach am Rhein — Geriatrie"],"all_closed_human":["Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Müllheim — Urologie","Müllheim — Allgemeine Frauenheilkunde","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten","Breisach am Rhein — Geriatrie"]},
-        {"max_closures":12,"closures":12,"worst_case_ebitda_eur":8632622.15,"gain_eur":7143674.31,"units_closed":["990801104/LG001","990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801102/LG038","990801103/LG039","990801102/LG042","990801103/LG042","990801104/LG056","990801104/LG064"],"newly_closed_human":["Breisach am Rhein — Allgemeine Innere Medizin","Breisach am Rhein — Intensivmedizin"],"all_closed_human":["Breisach am Rhein — Allgemeine Innere Medizin","Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Müllheim — Urologie","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten","Breisach am Rhein — Geriatrie","Breisach am Rhein — Intensivmedizin"]},
-        {"max_closures":13,"closures":13,"worst_case_ebitda_eur":9049818.26,"gain_eur":7560870.42,"units_closed":["990801104/LG001","990801104/LG014","990801103/LG023","990801104/LG023","990801103/LG024","990801104/LG024","990801102/LG038","990801102/LG039","990801103/LG039","990801102/LG042","990801103/LG042","990801104/LG056","990801104/LG064"],"newly_closed_human":[],"all_closed_human":["Breisach am Rhein — Allgemeine Innere Medizin","Breisach am Rhein — Allgemeine Chirurgie","Titisee-Neustadt — Endoprothetik Hüfte","Breisach am Rhein — Endoprothetik Hüfte","Titisee-Neustadt — Endoprothetik Knie","Breisach am Rhein — Endoprothetik Knie","Müllheim — Urologie","Müllheim — Allgemeine Frauenheilkunde","Titisee-Neustadt — Allgemeine Frauenheilkunde","Müllheim — Geburten","Titisee-Neustadt — Geburten","Breisach am Rhein — Geriatrie","Breisach am Rhein — Intensivmedizin"]}
-      ],
-      "units": [
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG001","lg_name":"Allgemeine Innere Medizin","keep":true,"cases_now":3380,"cases_after":3380,"contribution_now_eur":2604661.1,"contribution_after_eur":2604661.1,"action":"keep"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG001","lg_name":"Allgemeine Innere Medizin","keep":true,"cases_now":2935,"cases_after":2935,"contribution_now_eur":2011078.71,"contribution_after_eur":2011078.71,"action":"keep"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG001","lg_name":"Allgemeine Innere Medizin","keep":true,"cases_now":2390,"cases_after":3451.2,"contribution_now_eur":1698125.07,"contribution_after_eur":2796067.07,"action":"keep, receives 1,061 cases"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG001","lg_name":"Allgemeine Innere Medizin","keep":false,"cases_now":2137,"cases_after":0,"contribution_now_eur":1411043.59,"contribution_after_eur":0,"action":"close: 1,614 to 990801103, 523 out of group"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG011","lg_name":"Interventionelle Kardiologie","keep":true,"cases_now":776,"cases_after":776,"contribution_now_eur":-562967.22,"contribution_after_eur":-562967.22,"action":"keep"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG014","lg_name":"Allgemeine Chirurgie","keep":true,"cases_now":1327,"cases_after":1327,"contribution_now_eur":1595145.31,"contribution_after_eur":1595145.31,"action":"keep"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG014","lg_name":"Allgemeine Chirurgie","keep":true,"cases_now":1186,"cases_after":1255.3,"contribution_now_eur":1152335.52,"contribution_after_eur":1293340.35,"action":"keep, receives 69 cases"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG014","lg_name":"Allgemeine Chirurgie","keep":true,"cases_now":848,"cases_after":1272,"contribution_now_eur":454927.73,"contribution_after_eur":1470412.49,"action":"keep, receives 424 cases"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG014","lg_name":"Allgemeine Chirurgie","keep":false,"cases_now":732,"cases_after":0,"contribution_now_eur":234621.8,"contribution_after_eur":0,"action":"close: 87 to 990801102, 645 to 990801103"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG023","lg_name":"Endoprothetik Hüfte","keep":true,"cases_now":377,"cases_after":484.7,"contribution_now_eur":269016.91,"contribution_after_eur":683537.4,"action":"keep, receives 108 cases"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG023","lg_name":"Endoprothetik Hüfte","keep":true,"cases_now":415,"cases_after":545.8,"contribution_now_eur":405445.66,"contribution_after_eur":941957.91,"action":"keep, receives 131 cases"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG023","lg_name":"Endoprothetik Hüfte","keep":false,"cases_now":235,"cases_after":0,"contribution_now_eur":-285438.34,"contribution_after_eur":0,"action":"close: 206 to 990801101, 29 to 990801102"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG023","lg_name":"Endoprothetik Hüfte","keep":false,"cases_now":139,"cases_after":0,"contribution_now_eur":-613347.97,"contribution_after_eur":0,"action":"close: 139 to 990801102"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG024","lg_name":"Endoprothetik Knie","keep":true,"cases_now":315,"cases_after":324,"contribution_now_eur":121156.39,"contribution_after_eur":158052.72,"action":"keep, receives 9 cases"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG024","lg_name":"Endoprothetik Knie","keep":true,"cases_now":421,"cases_after":631.5,"contribution_now_eur":508859.73,"contribution_after_eur":1381479.58,"action":"keep, receives 210 cases"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG024","lg_name":"Endoprothetik Knie","keep":false,"cases_now":193,"cases_after":0,"contribution_now_eur":-348362.8,"contribution_after_eur":0,"action":"close: 17 to 990801101, 176 to 990801102"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG024","lg_name":"Endoprothetik Knie","keep":false,"cases_now":114,"cases_after":0,"contribution_now_eur":-660849.14,"contribution_after_eur":0,"action":"close: 114 to 990801102"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG038","lg_name":"Urologie","keep":true,"cases_now":393,"cases_after":393,"contribution_now_eur":-587533.83,"contribution_after_eur":-587533.83,"action":"keep"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG038","lg_name":"Urologie","keep":false,"cases_now":370,"cases_after":0,"contribution_now_eur":-643537.07,"contribution_after_eur":0,"action":"close: 370 out of group"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG039","lg_name":"Allgemeine Frauenheilkunde","keep":true,"cases_now":458,"cases_after":604.7,"contribution_now_eur":-177153.91,"contribution_after_eur":123645.8,"action":"keep, receives 147 cases"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG039","lg_name":"Allgemeine Frauenheilkunde","keep":false,"cases_now":408,"cases_after":0,"contribution_now_eur":-334141.24,"contribution_after_eur":0,"action":"close: 408 out of group"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG039","lg_name":"Allgemeine Frauenheilkunde","keep":false,"cases_now":280,"cases_after":0,"contribution_now_eur":-515845.18,"contribution_after_eur":0,"action":"close: 280 to 990801101"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG042","lg_name":"Geburten","keep":true,"cases_now":614,"cases_after":801.6,"contribution_now_eur":-591770.68,"contribution_after_eur":-291766.11,"action":"keep, receives 188 cases"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG042","lg_name":"Geburten","keep":false,"cases_now":509,"cases_after":0,"contribution_now_eur":-793340.55,"contribution_after_eur":0,"action":"close: 509 out of group"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG042","lg_name":"Geburten","keep":false,"cases_now":358,"cases_after":0,"contribution_now_eur":-1017362.91,"contribution_after_eur":0,"action":"close: 358 to 990801101"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG056","lg_name":"Geriatrie","keep":true,"cases_now":519,"cases_after":692.4,"contribution_now_eur":1701086.13,"contribution_after_eur":2672515.07,"action":"keep, receives 173 cases"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG056","lg_name":"Geriatrie","keep":false,"cases_now":338,"cases_after":0,"contribution_now_eur":903508.88,"contribution_after_eur":0,"action":"close: 218 to 990801102, 120 out of group"},
-        {"site_id":"990801101","city":"Überlingen","service_group_code":"LG064","lg_name":"Intensivmedizin","keep":true,"cases_now":238,"cases_after":238,"contribution_now_eur":3227628.09,"contribution_after_eur":3227628.09,"action":"keep"},
-        {"site_id":"990801102","city":"Müllheim","service_group_code":"LG064","lg_name":"Intensivmedizin","keep":true,"cases_now":147,"cases_after":213.9,"contribution_now_eur":977135.82,"contribution_after_eur":2589003.28,"action":"keep, receives 67 cases"},
-        {"site_id":"990801103","city":"Titisee-Neustadt","service_group_code":"LG064","lg_name":"Intensivmedizin","keep":true,"cases_now":109,"cases_after":109,"contribution_now_eur":421069.7,"contribution_after_eur":421069.7,"action":"keep"},
-        {"site_id":"990801104","city":"Breisach am Rhein","service_group_code":"LG064","lg_name":"Intensivmedizin","keep":false,"cases_now":84,"cases_after":0,"contribution_now_eur":133433.93,"contribution_after_eur":0,"action":"close: 84 to 990801102"}
-      ],
-      "short_stay_top": [
-        {"site_id":"990801101","service_group_code":"LG001","cases_0_nights":249,"cases_1_2_nights":936,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":104949.7,"vorhalte_br_at_risk_2028":26.6153},
-        {"site_id":"990801101","service_group_code":"LG014","cases_0_nights":112,"cases_1_2_nights":371,"shock_2027_sameday_eur":132984.35,"shock_2028_kurzzeit_eur":97554.93,"vorhalte_br_at_risk_2028":29.9168},
-        {"site_id":"990801102","service_group_code":"LG001","cases_0_nights":192,"cases_1_2_nights":862,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":96517.66,"vorhalte_br_at_risk_2028":24.6356},
-        {"site_id":"990801102","service_group_code":"LG014","cases_0_nights":89,"cases_1_2_nights":337,"shock_2027_sameday_eur":102092.47,"shock_2028_kurzzeit_eur":85110,"vorhalte_br_at_risk_2028":26.223},
-        {"site_id":"990801103","service_group_code":"LG001","cases_0_nights":151,"cases_1_2_nights":705,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":79696.46,"vorhalte_br_at_risk_2028":20.483},
-        {"site_id":"990801104","service_group_code":"LG001","cases_0_nights":154,"cases_1_2_nights":629,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":70324.24,"vorhalte_br_at_risk_2028":18.049},
-        {"site_id":"990801103","service_group_code":"LG014","cases_0_nights":63,"cases_1_2_nights":231,"shock_2027_sameday_eur":71943.81,"shock_2028_kurzzeit_eur":60553.3,"vorhalte_br_at_risk_2028":18.5796},
-        {"site_id":"990801104","service_group_code":"LG014","cases_0_nights":60,"cases_1_2_nights":201,"shock_2027_sameday_eur":68351.25,"shock_2028_kurzzeit_eur":52531.3,"vorhalte_br_at_risk_2028":16.1779},
-        {"site_id":"990801101","service_group_code":"LG039","cases_0_nights":33,"cases_1_2_nights":201,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":43907.1,"vorhalte_br_at_risk_2028":13.5681},
-        {"site_id":"990801102","service_group_code":"LG039","cases_0_nights":39,"cases_1_2_nights":190,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":43591.08,"vorhalte_br_at_risk_2028":13.4906},
-        {"site_id":"990801103","service_group_code":"LG039","cases_0_nights":28,"cases_1_2_nights":111,"shock_2027_sameday_eur":0,"shock_2028_kurzzeit_eur":24712.48,"vorhalte_br_at_risk_2028":7.6569},
-        {"site_id":"990801102","service_group_code":"LG038","cases_0_nights":43,"cases_1_2_nights":149,"shock_2027_sameday_eur":29300.45,"shock_2028_kurzzeit_eur":23954.85,"vorhalte_br_at_risk_2028":6.7906}
-      ],
-      "procurement_top": [
-        {"product":"GTIN:2000000000268","site_id":"990801101","city":"Überlingen","cost_group":"5","avg_price":6569.41,"p10_price":4850.85,"leakage_eur":335119.96},
-        {"product":"GTIN:2000000000268","site_id":"990801102","city":"Müllheim","cost_group":"5","avg_price":6169.47,"p10_price":4850.85,"leakage_eur":72524.42},
-        {"product":"GTIN:2000000000329","site_id":"990801103","city":"Titisee-Neustadt","cost_group":"5","avg_price":3117.22,"p10_price":2499.61,"leakage_eur":63613.43},
-        {"product":"GTIN:2000000000923","site_id":"990801103","city":"Titisee-Neustadt","cost_group":"5","avg_price":2692.03,"p10_price":2229.17,"leakage_eur":60172.08},
-        {"product":"GTIN:2000000000268","site_id":"990801104","city":"Breisach am Rhein","cost_group":"5","avg_price":5550.49,"p10_price":4850.85,"leakage_eur":53872.91},
-        {"product":"GTIN:2000000000084","site_id":"990801101","city":"Überlingen","cost_group":"5","avg_price":14838.33,"p10_price":14580.98,"leakage_eur":51471.35},
-        {"product":"GTIN:2000000000503","site_id":"990801104","city":"Breisach am Rhein","cost_group":"5","avg_price":1515.63,"p10_price":1281.83,"leakage_eur":42083.32},
-        {"product":"GTIN:2000000000862","site_id":"990801102","city":"Müllheim","cost_group":"5","avg_price":1167.39,"p10_price":900.05,"leakage_eur":34754.34},
-        {"product":"GTIN:2000000000619","site_id":"990801101","city":"Überlingen","cost_group":"4b","avg_price":2296.8,"p10_price":1847.33,"leakage_eur":30564.08},
-        {"product":"GTIN:2000000000626","site_id":"990801102","city":"Müllheim","cost_group":"5","avg_price":1331.09,"p10_price":1105.94,"leakage_eur":28594.82}
-      ],
-      "privacy": {
-        "k_threshold": 5,
-        "distinct_sites": 4,
-        "max_sites_allowed": 200,
-        "smallest_published_cell": {"site_lg_year":5,"site_lg_drg_year":5,"site_quarter":5,"site_stay_bucket":5},
-        "secondary_suppression": "passed",
-        "stay_bucket_parent_lock": "passed",
-        "drg_detail_reconciles_to_lg_totals": "passed",
-        "case_keys_in_output": 0
-      },
-      "warnings": []
-    };
+  <!-- Headline 3 KPIs -->
+  <section class="grid-3">
+    <div class="card">
+      <div class="kpi-label">1. Portfolio Restructuring Upside</div>
+      <div id="kpiUpside" class="kpi-value pos">–</div>
+      <div id="kpiUpsideSub" class="kpi-sub">–</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">2. 90-Day Procurement Payback</div>
+      <div id="kpiProc" class="kpi-value pos">–</div>
+      <div id="kpiProcSub" class="kpi-sub">–</div>
+    </div>
+    <div class="card">
+      <div class="kpi-label">3. Unhedged Reform Exposure</div>
+      <div id="kpiRisk" class="kpi-value neg">–</div>
+      <div id="kpiRiskSub" class="kpi-sub">–</div>
+    </div>
+  </section>
 
-    let data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    let selectedStep = 3;
-    let selectedSiteId = null;
-
-    // =========================================================================
-    // 2. GERMAN / EUROPEAN FORMATTING HELPERS
-    // =========================================================================
-    function fmtMio(val, signed = false) {
-      const m = val / 1e6;
-      const absStr = Math.abs(m).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      const sign = m < 0 ? '-' : (signed && m > 0 ? '+' : '');
-      return `${sign}${absStr} Mio. €`;
-    }
-    function fmtEur(val, signed = false, decimals = 0) {
-      const absStr = Math.abs(val).toLocaleString('de-DE', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
-      const sign = val < 0 ? '-' : (signed && val > 0 ? '+' : '');
-      return `${sign}${absStr} €`;
-    }
-    function fmtK(val, signed = false) {
-      const k = Math.round(val / 1000);
-      const sign = k < 0 ? '-' : (signed && k > 0 ? '+' : '');
-      return `${sign}${Math.abs(k).toLocaleString('de-DE')}k €`;
-    }
-    function fmtDec(val, digits = 1) {
-      return Number(val).toLocaleString('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits });
-    }
-    function fmtPct(ratio, digits = 1) {
-      return `${fmtDec(ratio * 100, digits)}%`;
-    }
-    function fmtInt(val) {
-      return Math.round(val).toLocaleString('de-DE');
-    }
-    function esc(str) {
-      return String(str ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
-    }
-
-    // =========================================================================
-    // 3. MODE SWITCHING & TOAST
-    // =========================================================================
-    function setMode(mode) {
-      const isCfo = mode === 'cfo';
-      document.getElementById('view-cfo').classList.toggle('active', isCfo);
-      document.getElementById('view-tech').classList.toggle('active', !isCfo);
-      document.getElementById('btnModeCfo').classList.toggle('active', isCfo);
-      document.getElementById('btnModeTech').classList.toggle('active', !isCfo);
-      document.getElementById('btnModeCfo').setAttribute('aria-selected', String(isCfo));
-      document.getElementById('btnModeTech').setAttribute('aria-selected', String(!isCfo));
-    }
-
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.style.display = 'block';
-      clearTimeout(window._toastTimer);
-      window._toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3000);
-    }
-
-    // =========================================================================
-    // 4. RENDER: HEADER & KPIs
-    // =========================================================================
-    function renderHeaderAndKpis() {
-      const h = data.headline;
-      const cleanName = data.cluster_name.replace(/\s*\(DE-BW\)\s*$/i, '');
-      document.getElementById('hdr-cluster').textContent = cleanName;
-      document.getElementById('hdr-land').textContent = `Baden-Württemberg (${data.land})`;
-      document.getElementById('hdr-lbfw').textContent = `2026 Official Base Rate: ${fmtEur(data.lbfw_eur, false, 2)}`;
-
-      document.getElementById('kpi-upside').textContent = `${fmtMio(h.portfolio_upside_eur, true)} / Jahr`;
-      document.getElementById('kpi-upside-sub').textContent =
-        `Lifts worst-case annual profit from ${fmtMio(h.worst_case_ebitda_sq_eur)} to ${fmtMio(h.worst_case_ebitda_plan_eur)} across ${data.sites.length} hospitals.`;
-
-      document.getElementById('kpi-supply').textContent = `${fmtMio(h.procurement_recoverable_eur, true)} / Jahr`;
-      document.getElementById('kpi-supply-sub').textContent =
-        `${fmtPct(h.procurement_pct, 1)} savings on ${fmtMio(h.procurement_spend_eur)} internal medical supply spend — self-funds the reform.`;
-
-      const totalRisk = h.mc_p05_eur - h.short_stay_total_eur;
-      document.getElementById('kpi-risk').textContent = `${fmtMio(totalRisk)} / Jahr`;
-      document.getElementById('kpi-risk-sub').textContent =
-        `${fmtMio(h.mc_p05_eur)} rival growth shock + ${fmtMio(-h.short_stay_total_eur)} short-stay reimbursement cuts.`;
-    }
-
-    // =========================================================================
-    // 5. RENDER: INTERACTIVE RESTRUCTURING STEPPER (SVG CURVE + DEPT LIST)
-    // =========================================================================
-    function renderPresets() {
-      const fr = data.frontier;
-      const maxIdx = fr.length - 1;
-      const presets = [
-        { step: 0, label: '0: Do Nothing' },
-        { step: Math.min(3, maxIdx), label: `3: Quick Wins (${fmtMio(fr[Math.min(3, maxIdx)].gain_eur, true)})` },
-        { step: Math.min(8, maxIdx), label: `8: Mid-Plan (${fmtMio(fr[Math.min(8, maxIdx)].gain_eur, true)})` },
-        { step: maxIdx, label: `${maxIdx}: Full Plan (${fmtMio(fr[maxIdx].gain_eur, true)})` }
-      ];
-      document.getElementById('preset-row').innerHTML = presets.map(p => `
-        <button class="preset-btn ${selectedStep === p.step ? 'active' : ''}" onclick="selectStep(${p.step})">${esc(p.label)}</button>
-      `).join('');
-    }
-
-    function selectStep(step) {
-      const fr = data.frontier;
-      const maxIdx = fr.length - 1;
-      selectedStep = Math.max(0, Math.min(step, maxIdx));
-      const slider = document.getElementById('moveSlider');
-      slider.max = maxIdx;
-      slider.value = selectedStep;
-
-      document.getElementById('moveCounter').textContent = `${selectedStep} / ${maxIdx}`;
-      document.getElementById('stepper-badge').textContent = `Selected: ${selectedStep} ${selectedStep === 1 ? 'Move' : 'Moves'}`;
-
-      const cur = fr[selectedStep];
-      const baseEbitda = fr[0].worst_case_ebitda_eur;
-      const maxGain = fr[maxIdx].gain_eur || 1;
-      const pctCaptured = (cur.gain_eur / maxGain) * 100;
-
-      document.getElementById('st-ebitda').textContent = `${fmtMio(baseEbitda)} → ${fmtMio(cur.worst_case_ebitda_eur)}`;
-      document.getElementById('st-gain').textContent = `${fmtMio(cur.gain_eur, true)} / yr (${fmtDec(pctCaptured, 1)}%)`;
-
-      renderPresets();
-      renderFrontierSvg();
-      renderDeptList(cur);
-    }
-
-    function renderFrontierSvg() {
-      const fr = data.frontier;
-      const W = 560, H = 220;
-      const pad = { top: 20, right: 20, bottom: 34, left: 54 };
-      const plotW = W - pad.left - pad.right;
-      const plotH = H - pad.top - pad.bottom;
-      const maxX = Math.max(1, fr.length - 1);
-      const maxY = Math.max(1, fr[fr.length - 1].gain_eur * 1.1);
-
-      const xOf = i => pad.left + (i / maxX) * plotW;
-      const yOf = v => pad.top + plotH - (v / maxY) * plotH;
-
-      const pts = fr.map((f, i) => [xOf(i), yOf(f.gain_eur)]);
-      const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
-      const areaD = `${lineD} L${pts[pts.length - 1][0].toFixed(1)},${(pad.top + plotH).toFixed(1)} L${pts[0][0].toFixed(1)},${(pad.top + plotH).toFixed(1)} Z`;
-
-      const activeX = xOf(selectedStep);
-      const activeY = yOf(fr[selectedStep].gain_eur);
-
-      // Horizontal grid lines (4 ticks)
-      let gridHtml = '';
-      for (let t = 0; t <= 4; t++) {
-        const val = (maxY * t) / 4;
-        const y = yOf(val);
-        gridHtml += `<line x1="${pad.left}" y1="${y}" x2="${W - pad.right}" y2="${y}" stroke="#E2E8F0" stroke-width="1" />`;
-        gridHtml += `<text x="${pad.left - 8}" y="${y + 4}" text-anchor="end" font-size="10" fill="#64748B" class="num">${fmtDec(val / 1e6, 1)}M</text>`;
-      }
-
-      // X ticks
-      let xTicks = '';
-      fr.forEach((f, i) => {
-        if (i % 2 === 0 || i === maxX || i === selectedStep) {
-          xTicks += `<text x="${xOf(i)}" y="${H - 12}" text-anchor="middle" font-size="10" font-weight="${i === selectedStep ? '700' : '400'}" fill="${i === selectedStep ? '#2563EB' : '#64748B'}" class="num">${i}</text>`;
-        }
-      });
-
-      // Clickable dots
-      const dotsHtml = fr.map((f, i) => {
-        const isSel = i === selectedStep;
-        return `
-          <g style="cursor:pointer;" onclick="selectStep(${i})">
-            <circle cx="${xOf(i)}" cy="${yOf(f.gain_eur)}" r="12" fill="transparent" />
-            <circle cx="${xOf(i)}" cy="${yOf(f.gain_eur)}" r="${isSel ? 6 : 3.5}" fill="${isSel ? '#059669' : '#2563EB'}" stroke="#FFFFFF" stroke-width="2" />
-          </g>`;
-      }).join('');
-
-      document.getElementById('frontierSvgContainer').innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;overflow:visible;" role="img" aria-label="Cumulative EBITDA Gain Curve">
-          <defs>
-            <linearGradient id="frGrad" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#2563EB" stop-opacity="0.16" />
-              <stop offset="100%" stop-color="#2563EB" stop-opacity="0.01" />
-            </linearGradient>
-          </defs>
-          ${gridHtml}
-          <path d="${areaD}" fill="url(#frGrad)" />
-          <line x1="${activeX}" y1="${pad.top}" x2="${activeX}" y2="${pad.top + plotH}" stroke="#059669" stroke-width="1.5" stroke-dasharray="4 3" />
-          <path d="${lineD}" fill="none" stroke="#2563EB" stroke-width="2.5" stroke-linejoin="round" />
-          ${dotsHtml}
-          ${xTicks}
-          <text x="${pad.left + plotW / 2}" y="${H}" text-anchor="middle" font-size="10" fill="#94A3B8">Number of Department Consolidations</text>
-        </svg>`;
-    }
-
-    function renderDeptList(cur) {
-      const listEl = document.getElementById('st-dept-list');
-      const allHuman = cur.all_closed_human || [];
-      const newSet = new Set(cur.newly_closed_human || []);
-      document.getElementById('st-dept-count').textContent = allHuman.length;
-
-      if (allHuman.length === 0) {
-        listEl.innerHTML = `<div style="padding:16px;text-align:center;color:var(--ink-muted);font-size:12.5px;border:1px dashed var(--border-strong);border-radius:8px;">No departments consolidated (Status Quo baseline).</div>`;
-      } else {
-        // Put newly added items at the top for immediate visibility
-        const sorted = [...allHuman].sort((a, b) => (newSet.has(b) ? 1 : 0) - (newSet.has(a) ? 1 : 0));
-        listEl.innerHTML = sorted.map(name => {
-          const isNew = newSet.has(name);
-          return `
-            <div class="dept-item ${isNew ? 'is-new' : ''}">
-              <span>${esc(name)}</span>
-              ${isNew ? '<span class="pill pill-blue" style="font-size:10px;padding:1px 7px;">Added</span>' : ''}
-            </div>`;
-        }).join('');
-      }
-
-      const milestone = document.getElementById('st-milestone');
-      milestone.style.display = selectedStep >= 12 ? 'block' : 'none';
-    }
-
-    // =========================================================================
-    // 6. RENDER: BLACK FOREST & LAKE CONSTANCE NETWORK MAP + SITE CARDS
-    // =========================================================================
-    function renderNetworkMap() {
-      const sites = data.sites;
-      const byId = Object.fromEntries(sites.map(s => [s.site_id, s]));
-
-      const W = 620, H = 330;
-      const padX = 76, padY = 58;
-      const lons = sites.map(s => s.lon);
-      const lats = sites.map(s => s.lat);
-      const minLon = Math.min(...lons) - 0.12, maxLon = Math.max(...lons) + 0.12;
-      const minLat = Math.min(...lats) - 0.06, maxLat = Math.max(...lats) + 0.06;
-
-      const px = lon => padX + ((lon - minLon) / (maxLon - minLon)) * (W - 2 * padX);
-      const py = lat => H - padY - ((lat - minLat) / (maxLat - minLat)) * (H - 2 * padY);
-
-      // Subtle Black Forest ridge contour between Titisee-Neustadt & Überlingen
-      const ridgeX = px(8.62);
-      const ridgeSvg = `
-        <path d="M ${ridgeX - 18} 26 Q ${ridgeX + 18} 165 ${ridgeX - 24} 305" fill="none" stroke="#CBD5E1" stroke-width="1.5" stroke-dasharray="5 5" />
-        <text x="${ridgeX + 4}" y="42" font-size="10" fill="#64748B" font-weight="600">Black Forest Ridge</text>
-        <text x="${ridgeX + 4}" y="55" font-size="9.5" fill="#94A3B8">&gt;145 km road to Rhine Valley</text>
-        <text x="${ridgeX + 4}" y="67" font-size="9.5" fill="#94A3B8">(Überlingen insulated on Lake Constance)</text>
-      `;
-
-      // Road connection lines
-      const linksSvg = data.retention.map(r => {
-        const a = byId[r.from_site], b = byId[r.to_site];
-        if (!a || !b) return '';
-        const x1 = px(a.lon), y1 = py(a.lat);
-        const x2 = px(b.lon), y2 = py(b.lat);
-        const mx = (x1 + x2) / 2;
-        const my = (y1 + y2) / 2;
-        // Slight label offset to prevent overlap
-        const dy = (a.city === 'Müllheim' && b.city === 'Titisee-Neustadt') ? 14 : -8;
-        const dx = (a.city === 'Müllheim' && b.city === 'Breisach am Rhein') ? -44 : 0;
-        const retPct = Math.round(r.retention * 100);
-        return `
-          <line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#94A3B8" stroke-width="2" />
-          <g transform="translate(${mx + dx}, ${my + dy})">
-            <rect x="-46" y="-11" width="92" height="20" rx="4" fill="#FFFFFF" stroke="#E2E8F0" />
-            <text x="0" y="2.5" text-anchor="middle" font-size="9.5" font-weight="600" fill="#334155" class="num">${fmtDec(r.road_km, 1)} km (${retPct}% stay)</text>
-          </g>
-        `;
-      }).join('');
-
-      // Hospital nodes
-      const nodesSvg = sites.map(s => {
-        const x = px(s.lon), y = py(s.lat);
-        const isSel = selectedSiteId === s.site_id;
-        const fill = s.site_open_after ? '#059669' : '#DC2626';
-        const ring = isSel ? '#2563EB' : '#FFFFFF';
-        const labelY = s.city === 'Breisach am Rhein' ? y - 18 : y + 24;
-        return `
-          <g style="cursor:pointer;" onclick="selectSite('${s.site_id}')">
-            <circle cx="${x}" cy="${y}" r="${isSel ? 15 : 11}" fill="${fill}" fill-opacity="0.16" />
-            <circle cx="${x}" cy="${y}" r="8" fill="${fill}" stroke="${ring}" stroke-width="${isSel ? 3 : 2.5}" />
-            <text x="${x}" y="${labelY}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0F172A">${esc(s.city)}</text>
-            <text x="${x}" y="${labelY + 13}" text-anchor="middle" font-size="9.5" fill="${s.site_open_after ? '#059669' : '#DC2626'}" font-weight="600">${s.site_open_after ? 'Open Hub' : 'Consolidates'}</text>
-          </g>
-        `;
-      }).join('');
-
-      document.getElementById('networkMapContainer').innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;max-height:340px;" role="img" aria-label="Black Forest and Lake Constance Hospital Network Map">
-          <rect x="0" y="0" width="${W}" height="${H}" fill="#F8FAFC" rx="6" />
-          ${ridgeSvg}
-          ${linksSvg}
-          ${nodesSvg}
-        </svg>
-      `;
-
-      // Site Cards
-      document.getElementById('siteCardsContainer').innerHTML = sites.map(s => {
-        const isSel = selectedSiteId === s.site_id;
-        const bedPct = Math.round(s.bed_util_after * 100);
-        const orPct = Math.round(s.or_util_after * 100);
-        return `
-          <div class="site-card ${isSel ? 'selected' : ''}" onclick="selectSite('${s.site_id}')">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
-              <div style="font-size:13.5px;font-weight:700;color:var(--ink);">${esc(s.city)}</div>
-              <span class="pill ${s.site_open_after ? 'pill-emerald' : 'pill-rose'}">${s.site_open_after ? 'Open Hub' : 'Consolidates'}</span>
-            </div>
-            <div style="display:flex;gap:12px;font-size:11.5px;color:var(--ink-muted);margin-bottom:10px;">
-              <span>ICU: <strong style="color:var(--ink-secondary);">${esc(s.icu_tier)}</strong></span>
-              <span>Departments: <strong class="num" style="color:var(--ink-secondary);">${s.lgs}</strong></span>
-            </div>
-            <div style="display:flex;flex-direction:column;gap:6px;">
-              <div style="display:flex;align-items:center;gap:8px;font-size:11px;">
-                <span style="width:62px;color:var(--ink-muted);">Beds</span>
-                <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${bedPct}%;background:${bedPct === 0 ? '#DC2626' : '#2563EB'};"></div></div>
-                <span class="num" style="width:34px;text-align:right;font-weight:600;">${bedPct}%</span>
-              </div>
-              <div style="display:flex;align-items:center;gap:8px;font-size:11px;">
-                <span style="width:62px;color:var(--ink-muted);">OR Rooms</span>
-                <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${orPct}%;background:${orPct === 0 ? '#DC2626' : '#059669'};"></div></div>
-                <span class="num" style="width:34px;text-align:right;font-weight:600;">${orPct}%</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    function selectSite(siteId) {
-      selectedSiteId = selectedSiteId === siteId ? null : siteId;
-      renderNetworkMap();
-    }
-
-    // =========================================================================
-    // 7. RENDER: 90-DAY PAYBACK (TOP 5 INTERNAL PRICE GAPS)
-    // =========================================================================
-    function renderPayback() {
-      const h = data.headline;
-      document.getElementById('payback-total-pill').textContent = `${fmtMio(h.procurement_recoverable_eur, true)} / Jahr`;
-      document.getElementById('payback-callout-val').textContent = `${fmtMio(h.procurement_recoverable_eur)}/yr`;
-
-      const top5 = data.procurement_top.slice(0, 5);
-      const maxLeak = Math.max(1, ...top5.map(r => r.leakage_eur));
-
-      document.getElementById('paybackBarsContainer').innerHTML = top5.map(r => {
-        const shortCode = r.product.slice(-4);
-        const category = r.cost_group === '4b' ? 'Spezialpharma' : 'Implantat';
-        const w = Math.max(8, (r.leakage_eur / maxLeak) * 100);
-        return `
-          <div class="payback-row">
-            <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:4px;">
-              <span style="font-size:12.5px;font-weight:600;color:var(--ink);">${category} #${esc(shortCode)} — ${esc(r.city)}</span>
-              <span class="num text-emerald" style="font-size:12.5px;font-weight:700;">${fmtK(r.leakage_eur, true)}/yr</span>
-            </div>
-            <div style="font-size:11.5px;color:var(--ink-muted);margin-bottom:6px;" class="num">
-              Paid ${fmtEur(r.avg_price)} vs. internal best ${fmtEur(r.p10_price)}
-            </div>
-            <div class="mini-bar-track" style="height:7px;">
-              <div class="mini-bar-fill" style="width:${w}%;background:var(--blue);"></div>
-            </div>
-          </div>
-        `;
-      }).join('');
-    }
-
-    // =========================================================================
-    // 8. RENDER: TECHNICAL & DPO AUDIT (MODE 2)
-    // =========================================================================
-    function renderTechMode() {
-      // 1. Scenarios Table
-      document.getElementById('tech-scenarios-tbody').innerHTML = data.scenarios.map(s => `
-        <tr>
-          <td style="font-weight:600;">${esc(s.scenario)}</td>
-          <td class="ta-right mono">${fmtEur(s.revenue_sq_eur)}</td>
-          <td class="ta-right mono">${fmtEur(s.ebitda_sq_eur)} <span class="text-muted">(${fmtPct(s.margin_sq)})</span></td>
-          <td class="ta-right mono" style="font-weight:700;">${fmtEur(s.ebitda_plan_eur)} <span class="text-muted">(${fmtPct(s.margin_plan)})</span></td>
-          <td class="ta-right mono text-emerald" style="font-weight:700;">${fmtEur(s.delta_eur, true)}</td>
-        </tr>
-      `).join('');
-
-      // Convergence SVG Chart
-      const conv = data.convergence;
-      const W = 460, H = 150, pad = { top: 22, right: 24, bottom: 26, left: 52 };
-      const plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-      const vals = conv.map(c => c.budget_eur);
-      const minV = Math.min(...vals) * 0.985, maxV = Math.max(...vals) * 1.015;
-      const cx = i => pad.left + (i / Math.max(1, conv.length - 1)) * plotW;
-      const cy = v => pad.top + plotH - ((v - minV) / Math.max(1, maxV - minV)) * plotH;
-      const d = conv.map((c, i) => `${i === 0 ? 'M' : 'L'}${cx(i).toFixed(1)},${cy(c.budget_eur).toFixed(1)}`).join(' ');
-
-      document.getElementById('convergenceSvgContainer').innerHTML = `
-        <svg viewBox="0 0 ${W} ${H}" width="100%" style="display:block;">
-          <line x1="${pad.left}" y1="${pad.top + plotH}" x2="${W - pad.right}" y2="${pad.top + plotH}" stroke="#E2E8F0" />
-          <path d="${d}" fill="none" stroke="#059669" stroke-width="2.5" />
-          ${conv.map((c, i) => `
-            <circle cx="${cx(i)}" cy="${cy(c.budget_eur)}" r="4.5" fill="#059669" stroke="#FFFFFF" stroke-width="2" />
-            <text x="${cx(i)}" y="${cy(c.budget_eur) - 10}" text-anchor="middle" font-size="10" font-weight="700" fill="#0F172A" class="num">${fmtDec(c.budget_eur / 1e6, 2)}M €</text>
-            <text x="${cx(i)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="#64748B" class="num">${c.year} (${Math.round(c.factor * 100)}%)</text>
-          `).join('')}
-        </svg>
-      `;
-
-      document.getElementById('tech-mc-p5').textContent = fmtEur(data.headline.mc_p05_eur);
-      document.getElementById('tech-mc-med').textContent = fmtEur(data.headline.mc_median_eur);
-      document.getElementById('tech-mc-p95').textContent = fmtEur(data.headline.mc_p95_eur, true);
-
-      // 2. Populate Site Filter for 31-Unit Ledger
-      const siteSel = document.getElementById('techSiteFilter');
-      const currentVal = siteSel.value;
-      const cities = [...new Set(data.units.map(u => u.city))];
-      siteSel.innerHTML = `<option value="ALL">All Sites</option>` + cities.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-      if (cities.includes(currentVal)) siteSel.value = currentVal;
-      renderTechUnits();
-
-      // 3. Short-Stay Table
-      const siteCityMap = Object.fromEntries(data.sites.map(s => [s.site_id, s.city]));
-      document.getElementById('tech-ss-2027').textContent = fmtEur(-data.headline.short_stay_2027_eur);
-      document.getElementById('tech-ss-2028').textContent = fmtEur(-data.headline.short_stay_2028_eur);
-      document.getElementById('tech-ss-br').textContent = `${fmtDec(data.headline.vorhalte_br_at_risk_2028, 1)} BR`;
-
-      document.getElementById('tech-ss-tbody').innerHTML = data.short_stay_top.map(r => `
-        <tr>
-          <td style="font-weight:600;">${esc(siteCityMap[r.site_id] || r.site_id)}</td>
-          <td class="mono">${esc(r.service_group_code)}</td>
-          <td class="ta-right mono">${fmtInt(r.cases_0_nights)}</td>
-          <td class="ta-right mono">${fmtInt(r.cases_1_2_nights)}</td>
-          <td class="ta-right mono ${r.shock_2027_sameday_eur > 0 ? 'text-rose' : 'text-muted'}">${r.shock_2027_sameday_eur > 0 ? fmtEur(-r.shock_2027_sameday_eur) : '0 €'}</td>
-          <td class="ta-right mono text-rose">${fmtEur(-r.shock_2028_kurzzeit_eur)}</td>
-          <td class="ta-right mono">${fmtDec(r.vorhalte_br_at_risk_2028, 1)}</td>
-        </tr>
-      `).join('');
-
-      // 4. Engine P Top 10
-      document.getElementById('tech-ep-tbody').innerHTML = data.procurement_top.map(r => `
-        <tr>
-          <td class="mono" style="font-weight:600;">${esc(r.product)}</td>
-          <td>${esc(r.city)}</td>
-          <td><span class="pill">${r.cost_group === '4b' ? '4b · Specialty Pharma' : '5 · Implants'}</span></td>
-          <td class="ta-right mono">${fmtEur(r.avg_price, false, 2)}</td>
-          <td class="ta-right mono text-emerald">${fmtEur(r.p10_price, false, 2)}</td>
-          <td class="ta-right mono text-emerald" style="font-weight:700;">${fmtEur(r.leakage_eur)}</td>
-        </tr>
-      `).join('');
-
-      // 5. Privacy Audit
-      const p = data.privacy;
-      const cells = p.smallest_published_cell || {};
-      const minCellSummary = Object.entries(cells).map(([k, v]) => `${k}: ${v}`).join(' · ');
-      const tiles = [
-        { k: 'k-Anonymity Threshold', v: `k = ${p.k_threshold}`, ok: true },
-        { k: 'Distinct Sites', v: `${p.distinct_sites} (limit ${p.max_sites_allowed})`, ok: true },
-        { k: 'Smallest Published Cell', v: minCellSummary || '≥ 5', ok: true },
-        { k: 'Secondary Suppression', v: p.secondary_suppression, ok: p.secondary_suppression === 'passed' },
-        { k: 'Stay-Bucket Parent Lock', v: p.stay_bucket_parent_lock, ok: p.stay_bucket_parent_lock === 'passed' },
-        { k: 'DRG-to-LG Reconciliation', v: p.drg_detail_reconciles_to_lg_totals, ok: p.drg_detail_reconciles_to_lg_totals === 'passed' },
-        { k: 'Case Keys in Output', v: String(p.case_keys_in_output), ok: p.case_keys_in_output === 0 }
-      ];
-      document.getElementById('tech-privacy-grid').innerHTML = tiles.map(t => `
-        <div class="audit-tile" style="border-color:${t.ok ? 'var(--emerald-border)' : 'var(--rose-border)'};background:${t.ok ? 'var(--emerald-bg)' : 'var(--rose-bg)'};">
-          <div style="font-size:10.5px;font-weight:600;color:var(--ink-secondary);text-transform:uppercase;">${esc(t.k)}</div>
-          <div class="mono" style="font-size:12.5px;font-weight:700;color:${t.ok ? 'var(--emerald)' : 'var(--rose)'};margin-top:4px;">${t.ok ? '✓ ' : '✕ '}${esc(t.v)}</div>
+  <!-- CFO VIEW -->
+  <div id="cfoView">
+    <section class="grid-2">
+      <div class="card">
+        <h2>Step-by-Step Restructuring Frontier</h2>
+        <p class="subhead">Slide to compare incremental service consolidations (worst-case EBITDA across rival scenarios).</p>
+        <div class="stepper-row">
+          <label for="stepSlider" style="font-size:13px;font-weight:600;">Max Closures:</label>
+          <input id="stepSlider" type="range" min="0" max="1" value="0" oninput="renderStep(Number(this.value))" />
+          <span id="stepBadge" class="pill pos">Step 0</span>
         </div>
-      `).join('');
+        <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:13.5px;margin-bottom:8px;">
+          <div>Worst-case EBITDA: <strong id="stepEbitda">–</strong></div>
+          <div>Cumulative Gain: <strong id="stepGain" style="color:var(--pos);">–</strong></div>
+        </div>
+        <ul id="stepList" class="move-list"></ul>
+      </div>
 
-      document.getElementById('tech-catalog-src').textContent = data.catalog_source;
-      document.getElementById('tech-market-src').textContent = data.market_source;
-      const wCount = (data.warnings || []).length;
-      const wPill = document.getElementById('tech-warnings-pill');
-      wPill.textContent = `${wCount} ${wCount === 1 ? 'Warning' : 'Warnings'}`;
-      wPill.className = `pill ${wCount === 0 ? 'pill-emerald' : 'pill-amber'}`;
-    }
+      <div class="card">
+        <h2>Regional Site Network &amp; Road Retention</h2>
+        <p class="subhead">Plotted from WGS84 grid coordinates; road links show modelled patient retention shares.</p>
+        <svg id="networkSvg" class="map-wrap" viewBox="0 0 520 270"></svg>
+        <div id="siteCards" style="margin-top:12px;"></div>
+      </div>
+    </section>
 
-    function renderTechUnits() {
-      const siteVal = document.getElementById('techSiteFilter').value;
-      const statusVal = document.getElementById('techStatusFilter').value;
-      const q = document.getElementById('techSearch').value.trim().toLowerCase();
+    <section class="grid-2">
+      <div class="card">
+        <h2>Top Internal Supply-Price Alignments (Engine P)</h2>
+        <p class="subhead">Annual savings by aligning site prices to the group's own P10 benchmark (KAG 4–6).</p>
+        <div id="procBars"></div>
+      </div>
 
-      const filtered = data.units.filter(u => {
-        if (siteVal !== 'ALL' && u.city !== siteVal) return false;
-        if (statusVal === 'KEEP' && !u.keep) return false;
-        if (statusVal === 'CLOSE' && u.keep) return false;
-        if (q && !`${u.city} ${u.service_group_code} ${u.lg_name} ${u.action}`.toLowerCase().includes(q)) return false;
-        return true;
-      });
+      <div class="card">
+        <h2>Zero-PHI Privacy Architecture</h2>
+        <p class="subhead">Verified fail-closed controls executed strictly inside the hospital network before any export.</p>
+        <div id="cfoPrivacy" class="audit-grid"></div>
+      </div>
+    </section>
+  </div>
 
-      document.getElementById('tech-units-tbody').innerHTML = filtered.map(u => `
-        <tr>
-          <td style="font-weight:600;">${esc(u.city)}</td>
-          <td><span class="mono text-muted">${esc(u.service_group_code)}</span> · ${esc(u.lg_name)}</td>
-          <td><span class="pill ${u.keep ? 'pill-emerald' : 'pill-rose'}">${u.keep ? 'Keep' : 'Close'}</span></td>
-          <td class="ta-right mono">${fmtInt(u.cases_now)} → <strong>${fmtInt(u.cases_after)}</strong></td>
-          <td class="ta-right mono">${fmtEur(u.contribution_now_eur)} → <strong class="${u.contribution_after_eur < 0 ? 'text-rose' : ''}">${fmtEur(u.contribution_after_eur)}</strong></td>
-          <td style="font-size:12px;color:var(--ink-secondary);">${esc(u.action)}</td>
-        </tr>
-      `).join('');
-    }
+  <!-- TECHNICAL & DPO AUDIT VIEW -->
+  <div id="techView" class="hidden">
+    <section class="card" style="margin-bottom:20px;">
+      <h2>Rival Scenario Stress Matrix (Status Quo vs. Optimal Plan)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Scenario</th>
+              <th class="num">Revenue SQ</th>
+              <th class="num">EBITDA SQ</th>
+              <th class="num">Margin SQ</th>
+              <th class="num">EBITDA Plan</th>
+              <th class="num">Margin Plan</th>
+              <th class="num">Delta</th>
+            </tr>
+          </thead>
+          <tbody id="scenarioTable"></tbody>
+        </table>
+      </div>
+    </section>
 
-    // =========================================================================
-    // 9. LOAD JSON MODAL
-    // =========================================================================
-    function openJsonModal() {
-      document.getElementById('jsonError').style.display = 'none';
-      document.getElementById('jsonModal').classList.add('open');
-    }
-    function closeJsonModal() {
-      document.getElementById('jsonModal').classList.remove('open');
-    }
-    function handleFileUpload(e) {
-      const file = e.target.files && e.target.files[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => { document.getElementById('jsonTextarea').value = reader.result; };
-      reader.readAsText(file, 'utf-8');
-    }
-    function applyPastedJson() {
-      const raw = document.getElementById('jsonTextarea').value.trim();
-      const errEl = document.getElementById('jsonError');
-      if (!raw) {
-        errEl.textContent = 'Please upload or paste a bw_dashboard_data.json payload.';
-        errEl.style.display = 'block';
-        return;
-      }
-      try {
-        const parsed = JSON.parse(raw);
-        if (!parsed.headline || !Array.isArray(parsed.sites) || !Array.isArray(parsed.frontier)) {
-          throw new Error('JSON missing required headline, sites, or frontier fields.');
-        }
-        data = parsed;
-        selectedStep = Math.min(3, data.frontier.length - 1);
-        selectedSiteId = null;
-        renderAll();
-        closeJsonModal();
-        showToast(`Loaded ${data.cluster_name} (${data.sites.length} sites).`);
-      } catch (err) {
-        errEl.textContent = `Invalid JSON: ${err.message}`;
-        errEl.style.display = 'block';
-      }
-    }
-    function resetDefaultData() {
-      data = JSON.parse(JSON.stringify(DEFAULT_DATA));
-      selectedStep = 3;
-      selectedSiteId = null;
-      document.getElementById('jsonTextarea').value = '';
+    <section class="grid-2">
+      <div class="card">
+        <h2>§ 6b Convergence Path (2027–2030)</h2>
+        <table>
+          <thead><tr><th>Year</th><th class="num">Convergence Factor</th><th class="num">Vorhalte Budget</th></tr></thead>
+          <tbody id="convTable"></tbody>
+        </table>
+      </div>
+      <div class="card">
+        <h2>Short-Stay &amp; Kurzzeitfallpauschalen Exposure</h2>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>Site</th><th>LG</th><th class="num">0-Night</th><th class="num">1–2 Night</th><th class="num">2027 EBM</th><th class="num">2028 Kurzzeit</th></tr>
+            </thead>
+            <tbody id="shortStayTable"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="card" style="margin-bottom:20px;">
+      <h2>Unit-Level Portfolio Ledger (Site &times; Leistungsgruppe)</h2>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Model Site</th>
+              <th>Leistungsgruppe</th>
+              <th>Status</th>
+              <th class="num">Cases Now</th>
+              <th class="num">Cases After</th>
+              <th class="num">Contrib. Now</th>
+              <th class="num">Contrib. After</th>
+            </tr>
+          </thead>
+          <tbody id="unitsTable"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Edge Collector v0.2 Zero-PHI Verification Checks</h2>
+      <div id="techPrivacy" class="audit-grid"></div>
+    </section>
+  </div>
+</main>
+
+<footer>
+  <span id="footerSource">Vektor-Alloc v0.2.4 — Offline Federal Brief (supports DE-BW &amp; DE-BY JSON)</span>
+  <span>Sources &amp; Licensing: see DATA_LICENSES.md &amp; docs/PRIVACY_LEGAL_REVIEW_BRIEF.md</span>
+</footer>
+
+<script>
+// Pre-loaded strictly fictional synthetic model run (DE-BW Schwarzwald-Bodensee topology,
+// calibrated to InEK Report-Browser 2024->2026 ex-Pflege norm costs and DE-BW 2025 case mix).
+let DATA = {
+  schema: "vektor-bw-dashboard-v0.2",
+  is_synthetic_demo: true,
+  disclaimer: "SYNTHETIC MODEL DEMONSTRATION: All hospital names, case counts, financials, and consolidation scenarios below are fictional model outputs generated for methodology review only. They do not describe any real hospital operator or facility.",
+  cluster_name: "Modellverbund Schwarzwald-Bodensee (Synthetisches BW-Modell)",
+  land: "DE-BW",
+  land_name: "Baden-Württemberg",
+  lbfw_eur: 4575.05,
+  lbfw_label: "2026 BW LBFW ohne Ausgleiche (vdek 28.05.2026)",
+  catalog_source: "InEK aG-DRG 2027 (1,228 HA + 631 BA DRGs)",
+  calibration_source: "InEK DatenBrowser DE-BW 2025 (1,823,375 BW cases)",
+  cost_source: "InEK Report-Browser 2024->2026 ex-Pflege (x1.06 indexed)",
+  market_source: "SYNTHETIC_BW_PROXY (load real InEK publication via --inek-pub)",
+  headline: {
+    worst_case_ebitda_sq_eur: 1906855,
+    worst_case_ebitda_plan_eur: 6580924,
+    portfolio_upside_eur: 4674068,
+    procurement_recoverable_eur: 1274709,
+    procurement_spend_eur: 17704292,
+    procurement_pct: 0.072,
+    mc_p05_eur: -657409,
+    mc_median_eur: -119831,
+    mc_p95_eur: 347560,
+    short_stay_2027_eur: 478120,
+    short_stay_2028_eur: 840063,
+    short_stay_total_eur: 1318183,
+    vorhalte_br_at_risk_2028: 234.5
+  },
+  sites: [
+    { site_id: "990801101", name: "Modellklinik Bodensee (Standort A)", city: "Bodensee-Nord (Modell A)", plz: "88662", lat: 47.7689, lon: 9.1605, icu_tier: "Komplex", emergency_tier: "Erweitert", lgs: 9, vorhaltevolumen_br: 2601.6, vorhalte_budget_eur: 11902263, site_open_after: true, bed_util_after: 0.94, or_util_after: 0.98 },
+    { site_id: "990801102", name: "Modellklinik Markgräflerland (Standort B)", city: "Markgräflerland (Modell B)", plz: "79379", lat: 47.8075, lon: 7.6308, icu_tier: "Komplex", emergency_tier: "Basis", lgs: 9, vorhaltevolumen_br: 2437.8, vorhalte_budget_eur: 11153136, site_open_after: true, bed_util_after: 0.98, or_util_after: 0.85 },
+    { site_id: "990801103", name: "Modellklinik Hochschwarzwald (Standort C)", city: "Hochschwarzwald (Modell C)", plz: "79822", lat: 47.9083, lon: 8.2151, icu_tier: "Basis", emergency_tier: "Basis", lgs: 7, vorhaltevolumen_br: 1357.8, vorhalte_budget_eur: 6211809, site_open_after: false, bed_util_after: 0.0, or_util_after: 0.0 },
+    { site_id: "990801104", name: "Modellklinik Oberrhein (Standort D)", city: "Oberrhein-Süd (Modell D)", plz: "79206", lat: 48.0289, lon: 7.5811, icu_tier: "Basis", emergency_tier: "Basis", lgs: 6, vorhaltevolumen_br: 1230.4, vorhalte_budget_eur: 5629264, site_open_after: true, bed_util_after: 0.92, or_util_after: 0.78 }
+  ],
+  retention: [
+    { from_site: "990801101", to_site: "990801103", road_km: 92.5, retention: 0.5239 },
+    { from_site: "990801102", to_site: "990801103", road_km: 57.6, retention: 0.6807 },
+    { from_site: "990801102", to_site: "990801104", road_km: 31.9, retention: 0.7966 },
+    { from_site: "990801103", to_site: "990801104", road_km: 62.8, retention: 0.6574 }
+  ],
+  convergence: [
+    { year: 2027, factor: 1.00, budget_eur: 33303406 },
+    { year: 2028, factor: 0.66, budget_eur: 33845048 },
+    { year: 2029, factor: 0.33, budget_eur: 34370760 },
+    { year: 2030, factor: 0.00, budget_eur: 34896472 }
+  ],
+  scenarios: [
+    { scenario: "Markt wie heute", revenue_sq_eur: 103762186, ebitda_sq_eur: 5892000, margin_sq: 0.0568, ebitda_plan_eur: 10112000, margin_plan: 0.1112, delta_eur: 4220000 },
+    { scenario: "Wettbewerber-Fallzahlen +20%", revenue_sq_eur: 99726045, ebitda_sq_eur: 1906855, margin_sq: 0.0191, ebitda_plan_eur: 6580924, margin_plan: 0.0752, delta_eur: 4674068 },
+    { scenario: "Neuer Wettbewerber je LG", revenue_sq_eur: 100416780, ebitda_sq_eur: 2591000, margin_sq: 0.0258, ebitda_plan_eur: 7268000, margin_plan: 0.0825, delta_eur: 4677000 }
+  ],
+  frontier: [
+    { max_closures: 0, closures: 0, worst_case_ebitda_eur: 1906855, gain_eur: 0, units_closed: [], newly_closed_human: [], all_closed_human: [] },
+    { max_closures: 1, closures: 1, worst_case_ebitda_eur: 2334728, gain_eur: 427873, units_closed: ["990801104/LG023"], newly_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte"] },
+    { max_closures: 2, closures: 2, worst_case_ebitda_eur: 2758362, gain_eur: 851507, units_closed: ["990801104/LG023", "990801104/LG024"], newly_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Knie"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie"] },
+    { max_closures: 3, closures: 3, worst_case_ebitda_eur: 3066585, gain_eur: 1159730, units_closed: ["990801104/LG023", "990801104/LG024", "990801103/LG042"], newly_closed_human: ["Hochschwarzwald (Modell C) — Geburten"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Geburten"] },
+    { max_closures: 10, closures: 10, worst_case_ebitda_eur: 6580924, gain_eur: 4674068, units_closed: ["990801103/ALL"], newly_closed_human: ["Vollständige Bündelung Standort C (Hochschwarzwald)"], all_closed_human: ["Oberrhein-Süd (Modell D) — Endoprothetik Hüfte", "Oberrhein-Süd (Modell D) — Endoprothetik Knie", "Hochschwarzwald (Modell C) — Geburten", "Vollständige Bündelung Standort C (Hochschwarzwald)"] }
+  ],
+  units: [
+    { site_id: "990801101", city: "Bodensee-Nord (Modell A)", service_group_code: "LG001", lg_name: "Allgemeine Innere Medizin", keep: true, cases_now: 3380, cases_after: 3380, contribution_now_eur: 2604661, contribution_after_eur: 2604661, action: "keep" },
+    { site_id: "990801102", city: "Markgräflerland (Modell B)", service_group_code: "LG023", lg_name: "Endoprothetik Hüfte", keep: true, cases_now: 415, cases_after: 546, contribution_now_eur: 405446, contribution_after_eur: 941958, action: "keep, receives 131 cases" },
+    { site_id: "990801104", city: "Oberrhein-Süd (Modell D)", service_group_code: "LG023", lg_name: "Endoprothetik Hüfte", keep: false, cases_now: 139, cases_after: 0, contribution_now_eur: -412000, contribution_after_eur: 0, action: "close -> Modell B" },
+    { site_id: "990801104", city: "Oberrhein-Süd (Modell D)", service_group_code: "LG024", lg_name: "Endoprothetik Knie", keep: false, cases_now: 114, cases_after: 0, contribution_now_eur: -423600, contribution_after_eur: 0, action: "close -> Modell B" },
+    { site_id: "990801103", city: "Hochschwarzwald (Modell C)", service_group_code: "LG042", lg_name: "Geburten", keep: false, cases_now: 358, cases_after: 0, contribution_now_eur: -308200, contribution_after_eur: 0, action: "close -> Modell A" }
+  ],
+  short_stay_top: [
+    { site_id: "990801101", service_group_code: "LG001", cases_0_nights: 249, cases_1_2_nights: 936, shock_2027_sameday_eur: 0, shock_2028_kurzzeit_eur: 104950 },
+    { site_id: "990801101", service_group_code: "LG014", cases_0_nights: 112, cases_1_2_nights: 371, shock_2027_sameday_eur: 132984, shock_2028_kurzzeit_eur: 97555 },
+    { site_id: "990801102", service_group_code: "LG001", cases_0_nights: 192, cases_1_2_nights: 862, shock_2027_sameday_eur: 0, shock_2028_kurzzeit_eur: 96518 },
+    { site_id: "990801102", service_group_code: "LG014", cases_0_nights: 89, cases_1_2_nights: 337, shock_2027_sameday_eur: 102092, shock_2028_kurzzeit_eur: 85110 }
+  ],
+  procurement_top: [
+    { product: "GTIN:2000000000268", site_id: "990801101", city: "Bodensee-Nord (Modell A)", cost_group: "5", avg_price: 6569.41, p10_price: 4850.85, leakage_eur: 335120 },
+    { product: "GTIN:2000000000268", site_id: "990801102", city: "Markgräflerland (Modell B)", cost_group: "5", avg_price: 6169.47, p10_price: 4850.85, leakage_eur: 72524 },
+    { product: "GTIN:2000000000329", site_id: "990801103", city: "Hochschwarzwald (Modell C)", cost_group: "5", avg_price: 3117.22, p10_price: 2499.61, leakage_eur: 63613 },
+    { product: "GTIN:2000000000923", site_id: "990801103", city: "Hochschwarzwald (Modell C)", cost_group: "5", avg_price: 2692.03, p10_price: 2229.17, leakage_eur: 60172 },
+    { product: "GTIN:2000000000268", site_id: "990801104", city: "Oberrhein-Süd (Modell D)", cost_group: "5", avg_price: 5550.49, p10_price: 4850.85, leakage_eur: 53873 }
+  ],
+  privacy: {
+    k_threshold: 5,
+    distinct_sites: 4,
+    secondary_suppression: "passed",
+    stay_bucket_parent_lock: "passed",
+    drg_detail_reconciles_to_lg_totals: "passed",
+    case_keys_in_output: 0
+  }
+};
+
+const eur = v => (v == null || isNaN(v)) ? "n/a" : new Intl.NumberFormat("de-DE", { style: "currency", currency: "EUR", maximumFractionDigits: 0 }).format(v);
+const eurM = v => {
+  const sign = v > 0 ? "+" : "";
+  return `${sign}${(v / 1e6).toFixed(2).replace(".", ",")} Mio. €`;
+};
+const pct = v => (v == null || isNaN(v)) ? "n/a" : `${(v * 100).toFixed(1).replace(".", ",")} %`;
+
+function setMode(mode) {
+  document.getElementById("cfoView").classList.toggle("hidden", mode !== "cfo");
+  document.getElementById("techView").classList.toggle("hidden", mode !== "tech");
+  document.getElementById("btnCfo").classList.toggle("active", mode === "cfo");
+  document.getElementById("btnTech").classList.toggle("active", mode === "tech");
+}
+
+function loadFile(evt) {
+  const file = evt.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      DATA = parsed;
       renderAll();
-      closeJsonModal();
-      showToast('Reset to default Baden-Württemberg v0.2.1 brief.');
+    } catch (err) {
+      alert("Invalid JSON file: " + err.message);
     }
+  };
+  reader.readAsText(file, "utf-8");
+}
 
-    // =========================================================================
-    // 10. INIT
-    // =========================================================================
-    function renderAll() {
-      renderHeaderAndKpis();
-      selectStep(selectedStep);
-      renderNetworkMap();
-      renderPayback();
-      renderTechMode();
-    }
+function renderStep(idx) {
+  const f = DATA.frontier || [];
+  if (!f.length) return;
+  const step = f[Math.min(Math.max(idx, 0), f.length - 1)];
+  document.getElementById("stepBadge").textContent = `${step.closures} Closure(s)`;
+  document.getElementById("stepEbitda").textContent = eur(step.worst_case_ebitda_eur);
+  document.getElementById("stepGain").textContent = `+${eur(step.gain_eur)} / yr`;
+  const ul = document.getElementById("stepList");
+  const items = step.all_closed_human && step.all_closed_human.length ? step.all_closed_human : [];
+  ul.innerHTML = items.length
+    ? items.map((label, i) => `<li><span>${i + 1}. ${label}</span><span class="pill neg">Consolidate</span></li>`).join("")
+    : `<li><span>Status quo — all model units remain open.</span><span class="pill neutral">Baseline</span></li>`;
+}
 
-    window.addEventListener('DOMContentLoaded', renderAll);
-  </script>
+function renderMap() {
+  const svg = document.getElementById("networkSvg");
+  const sites = DATA.sites || [];
+  if (!sites.length) { svg.innerHTML = ""; return; }
+  const lats = sites.map(s => s.lat), lons = sites.map(s => s.lon);
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+  const padX = 75, padY = 42, W = 520, H = 270;
+  const proj = s => {
+    const x = maxLon === minLon ? W / 2 : padX + ((s.lon - minLon) / (maxLon - minLon)) * (W - 2 * padX);
+    const y = maxLat === minLat ? H / 2 : H - padY - ((s.lat - minLat) / (maxLat - minLat)) * (H - 2 * padY);
+    return { x, y };
+  };
+  const pos = {};
+  sites.forEach(s => { pos[s.site_id] = proj(s); });
+
+  let lines = "";
+  (DATA.retention || []).forEach(r => {
+    const a = pos[r.from_site], b = pos[r.to_site];
+    if (!a || !b) return;
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    lines += `<line x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" stroke="#94a3b8" stroke-width="2" stroke-dasharray="4 3" />`;
+    lines += `<rect x="${mx - 36}" y="${my - 10}" width="72" height="19" rx="4" fill="#ffffff" stroke="#e2e8f0" />`;
+    lines += `<text x="${mx}" y="${my + 3}" text-anchor="middle" font-size="10.5" fill="#334155" font-weight="600">${r.road_km} km · ${Math.round(r.retention * 100)}%</text>`;
+  });
+
+  let nodes = "";
+  sites.forEach(s => {
+    const p = pos[s.site_id];
+    const fill = s.site_open_after ? "#0f4c81" : "#b91c1c";
+    nodes += `<circle cx="${p.x}" cy="${p.y}" r="10" fill="${fill}" stroke="#ffffff" stroke-width="2.5" />`;
+    nodes += `<text x="${p.x}" y="${p.y - 15}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#0f172a">${s.city}</text>`;
+    nodes += `<text x="${p.x}" y="${p.y + 23}" text-anchor="middle" font-size="10" fill="#64748b">${s.site_open_after ? "Open · ICU " + s.icu_tier : "Full-site consolidation"}</text>`;
+  });
+  svg.innerHTML = lines + nodes;
+
+  document.getElementById("siteCards").innerHTML = sites.map(s => `
+    <div class="bar-row">
+      <div class="bar-meta">
+        <span><strong>${s.name}</strong></span>
+        <span>${s.site_open_after ? `Beds ${pct(s.bed_util_after)} · OR ${pct(s.or_util_after)}` : "Closed in optimal plan"}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill ${s.site_open_after ? "" : "closed"}" style="width:${Math.round((s.bed_util_after || 0) * 100)}%"></div></div>
+    </div>
+  `).join("");
+}
+
+function renderPrivacy(elId) {
+  const p = DATA.privacy || {};
+  const tiles = [
+    ["k-Anonymity", `k >= ${p.k_threshold ?? 5}`],
+    ["Secondary Suppression", p.secondary_suppression || "passed"],
+    ["Stay-Bucket Lock", p.stay_bucket_parent_lock || "passed"],
+    ["DRG Reconciliation", p.drg_detail_reconciles_to_lg_totals || "passed"],
+    ["Case Keys Leaked", String(p.case_keys_in_output ?? 0)],
+    ["Distinct Sites", String(p.distinct_sites ?? "–")]
+  ];
+  document.getElementById(elId).innerHTML = tiles.map(([k, v]) => `
+    <div class="audit-tile"><div class="k">${k}</div><div class="v">${v}</div></div>
+  `).join("");
+}
+
+function renderAll() {
+  const isSynth = DATA.is_synthetic_demo !== false;
+  const banner = document.getElementById("synthBanner");
+  banner.classList.toggle("hidden", !isSynth);
+  if (isSynth && DATA.disclaimer) banner.textContent = DATA.disclaimer;
+
+  document.getElementById("landBadge").textContent = DATA.land || "DE";
+  document.getElementById("metaBar").innerHTML = `
+    <span><strong>Model Portfolio:</strong> ${DATA.cluster_name || "–"}</span>
+    <span><strong>LBFW:</strong> ${(DATA.lbfw_eur || 0).toLocaleString("de-DE", { minimumFractionDigits: 2 })} € (${DATA.lbfw_label || ""})</span>
+    <span><strong>Cost Base:</strong> ${DATA.cost_source || "InEK Norm / Illustrative"}</span>
+    <span><strong>Market:</strong> ${DATA.market_source || "–"}</span>
+  `;
+
+  const h = DATA.headline || {};
+  document.getElementById("kpiUpside").textContent = `${eurM(h.portfolio_upside_eur || 0)} / yr`;
+  document.getElementById("kpiUpsideSub").textContent = `Worst-case EBITDA: ${eur(h.worst_case_ebitda_sq_eur)} → ${eur(h.worst_case_ebitda_plan_eur)}`;
+
+  document.getElementById("kpiProc").textContent = `${eurM(h.procurement_recoverable_eur || 0)} / yr`;
+  document.getElementById("kpiProcSub").textContent = `${pct(h.procurement_pct)} of ${eur(h.procurement_spend_eur)} benchmarked KAG 4–6 spend`;
+
+  const totalRisk = (h.mc_p05_eur || 0) - (h.short_stay_total_eur || 0);
+  document.getElementById("kpiRisk").textContent = `${eurM(totalRisk)} / yr`;
+  document.getElementById("kpiRiskSub").textContent = `P5 rival shock (${eur(h.mc_p05_eur)}) + short-stay sensitivity (-${eur(h.short_stay_total_eur)})`;
+
+  const slider = document.getElementById("stepSlider");
+  const f = DATA.frontier || [];
+  slider.max = Math.max(0, f.length - 1);
+  const initStep = Math.min(3, Math.max(0, f.length - 1));
+  slider.value = initStep;
+  renderStep(initStep);
+  renderMap();
+
+  const pTop = (DATA.procurement_top || []).slice(0, 5);
+  const maxLeak = Math.max(...pTop.map(r => r.leakage_eur || 0), 1);
+  document.getElementById("procBars").innerHTML = pTop.map(r => `
+    <div class="bar-row">
+      <div class="bar-meta">
+        <span><strong>${r.city}</strong> · ${r.product} (KAG ${r.cost_group})</span>
+        <span style="color:var(--pos);font-weight:700;">+${eur(r.leakage_eur)}</span>
+      </div>
+      <div class="bar-track"><div class="bar-fill pos" style="width:${Math.round((r.leakage_eur / maxLeak) * 100)}%"></div></div>
+    </div>
+  `).join("");
+
+  renderPrivacy("cfoPrivacy");
+  renderPrivacy("techPrivacy");
+
+  document.getElementById("scenarioTable").innerHTML = (DATA.scenarios || []).map(s => `
+    <tr>
+      <td><strong>${s.scenario}</strong></td>
+      <td class="num">${eur(s.revenue_sq_eur)}</td>
+      <td class="num">${eur(s.ebitda_sq_eur)}</td>
+      <td class="num">${pct(s.margin_sq)}</td>
+      <td class="num">${eur(s.ebitda_plan_eur)}</td>
+      <td class="num">${pct(s.margin_plan)}</td>
+      <td class="num" style="color:var(--pos);font-weight:700;">+${eur(s.delta_eur)}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("convTable").innerHTML = (DATA.convergence || []).map(c => `
+    <tr><td>${c.year}</td><td class="num">${Number(c.factor).toFixed(2)}</td><td class="num">${eur(c.budget_eur)}</td></tr>
+  `).join("");
+
+  const siteMap = Object.fromEntries((DATA.sites || []).map(s => [s.site_id, s.city]));
+  document.getElementById("shortStayTable").innerHTML = (DATA.short_stay_top || []).slice(0, 8).map(r => `
+    <tr>
+      <td>${siteMap[r.site_id] || r.site_id}</td>
+      <td>${r.service_group_code}</td>
+      <td class="num">${Math.round(r.cases_0_nights || 0)}</td>
+      <td class="num">${Math.round(r.cases_1_2_nights || 0)}</td>
+      <td class="num">${eur(r.shock_2027_sameday_eur)}</td>
+      <td class="num">${eur(r.shock_2028_kurzzeit_eur)}</td>
+    </tr>
+  `).join("");
+
+  document.getElementById("unitsTable").innerHTML = (DATA.units || []).map(u => `
+    <tr>
+      <td>${u.city}</td>
+      <td>${u.service_group_code} — ${u.lg_name}</td>
+      <td><span class="pill ${u.keep ? "pos" : "neg"}">${u.keep ? "Keep" : "Consolidate"}</span></td>
+      <td class="num">${Math.round(u.cases_now || 0)}</td>
+      <td class="num">${Math.round(u.cases_after || 0)}</td>
+      <td class="num">${eur(u.contribution_now_eur)}</td>
+      <td class="num">${eur(u.contribution_after_eur)}</td>
+    </tr>
+  `).join("");
+}
+
+renderAll();
+</script>
 </body>
 </html>

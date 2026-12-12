@@ -25,15 +25,15 @@ def test_read_stmgp_assignments_csv_and_xlsx(tmp_path):
     csv_path = tmp_path / "stmgp_by_20261208.csv"
     csv_path.write_text(
         "Region;Landkreis;Krankenhaus;Leistungsgruppe;Status\n"
-        "Oberbayern;München;München Klinik Bogenhausen;Endoprothetik Hüfte;Zugewiesen\n"
-        "Oberbayern;München;München Klinik Bogenhausen;Wirbelsäuleneingriffe;Zugewiesen\n"
-        "Oberbayern;München;München Klinik Bogenhausen;Allgemeine Innere Medizin;Zugewiesen\n"
-        "Oberbayern;München;München Klinik Neuperlach;Endoprothetik Hüfte;Abgelehnt\n",
+        "Oberbayern;München;Modellklinik Oberbayern A;Endoprothetik Hüfte;Zugewiesen\n"
+        "Oberbayern;München;Modellklinik Oberbayern A;Wirbelsäuleneingriffe;Zugewiesen\n"
+        "Oberbayern;München;Modellklinik Oberbayern A;Allgemeine Innere Medizin;Zugewiesen\n"
+        "Oberbayern;München;Modellklinik Oberbayern C;Endoprothetik Hüfte;Abgelehnt\n",
         encoding="utf-8",
     )
     site_map = {
-        "München Klinik Bogenhausen": "770900101",
-        "München Klinik Neuperlach": "770900103",
+        "Modellklinik Oberbayern A": "770900101",
+        "Modellklinik Oberbayern C": "770900103",
     }
     df = stmgp_by.read_stmgp_assignments(csv_path, site_id_map=site_map)
     assert len(df) == 4
@@ -53,7 +53,7 @@ def test_read_stmgp_assignments_csv_and_xlsx(tmp_path):
     wb = openpyxl.Workbook()
     ws = wb.active
     ws.append(["Regierungsbezirk", "Landkreis", "Krankenhaus", "Leistungsgruppe"])
-    ws.append(["Schwaben", "Augsburg", "Uniklinikum Augsburg", "Bariatrische Chirurgie"])
+    ws.append(["Schwaben", "Augsburg", "Modellklinik Schwaben Nord", "Bariatrische Chirurgie"])
     wb.save(xlsx_path)
     df_x = stmgp_by.read_stmgp_assignments(xlsx_path)
     assert df_x.loc[0, "service_group_code"] == "LG030"
@@ -62,7 +62,7 @@ def test_read_stmgp_assignments_csv_and_xlsx(tmp_path):
 
 
 def test_gba_plz_and_xml_support_bayern(tmp_path):
-    assert gba_qb.plz_to_land("81925") == "DE-BY"  # München-Bogenhausen
+    assert gba_qb.plz_to_land("81925") == "DE-BY"  # Oberbayern grid
     assert gba_qb.plz_to_land("90402") == "DE-BY"  # Nürnberg
     assert gba_qb.plz_to_land("97070") == "DE-BY"  # Würzburg
     assert gba_qb.plz_to_land("79379") == "DE-BW"  # Müllheim
@@ -73,7 +73,7 @@ def test_gba_plz_and_xml_support_bayern(tmp_path):
         <Qualitaetsbericht>
           <Krankenhaus>
             <Standortnummer>770912345</Standortnummer>
-            <Name>Klinikum Bogenhausen</Name>
+            <Name>Modellklinik Oberbayern A</Name>
             <Postleitzahl>81925</Postleitzahl>
             <Anzahl_Betten>950</Anzahl_Betten>
             <Umfassende_Notfallversorgung/>
@@ -88,15 +88,15 @@ def test_gba_plz_and_xml_support_bayern(tmp_path):
 
 
 def test_munich_urban_retention_and_selective_lg_split():
-    # Verify exact StMGP Dec-8 selective-LG split across München Klinik campuses
+    # Verify synthetic asymmetric selective-LG split across model campuses A-D
     sel = set(stmgp_by.BY_SELECTIVE_LGS)
-    counts = {s.city: len(set(s.lg_cases) & sel) for s in stmgp_by.BY_CLUSTER_MUENCHEN}
-    assert counts["München-Bogenhausen"] == 6
-    assert counts["München-Harlaching"] == 4
-    assert counts["München-Neuperlach"] == 0
-    assert counts["München-Schwabing"] == 0
+    counts = {s.city: len(set(s.lg_cases) & sel) for s in stmgp_by.BY_DEMO_CLUSTER}
+    assert counts["Oberbayern-Nordost (Campus A)"] == 6
+    assert counts["Oberbayern-Süd (Campus B)"] == 4
+    assert counts["Oberbayern-Südost (Campus C)"] == 0
+    assert counts["Oberbayern-Nord (Campus D)"] == 0
 
-    coords = pd.DataFrame([{"site_id": s.site_id, "lat": s.lat, "lon": s.lon} for s in stmgp_by.BY_CLUSTER_MUENCHEN])
+    coords = pd.DataFrame([{"site_id": s.site_id, "lat": s.lat, "lon": s.lon} for s in stmgp_by.BY_DEMO_CLUSTER])
     ret = gba_qb.retention_from_coordinates(coords, max_road_km=60.0)
     # All 6 campus pairs inside Munich are within 20 km road -> high urban retention (> 85%)
     assert len(ret) == 6
@@ -108,10 +108,11 @@ def test_by_demo_end_to_end_reuses_federal_pipeline(tmp_path):
     res = stmgp_by.run_by_demo(tmp_path / "demo_by", inek_dir=tmp_path / "no_inek")
     assert res["plan"].status == "Optimal"
     assert res["land"] == "DE-BY"
-    assert res["lbfw_eur"] == pytest.approx(stmgp_by.LBFW_BY_2026_OFFICIAL)
+    assert res["lbfw_eur"] == pytest.approx(stmgp_by.LBFW_BY_2026_VDEK)
     brief = (tmp_path / "demo_by" / "by_cfo_brief.md").read_text(encoding="utf-8")
     assert "Bayern Hospital Reform" in brief
     assert "4,562.26 €" in brief
+    assert "SYNTHETIC MODEL DEMONSTRATION" in brief
     assert "99090110" not in brief
     assert (tmp_path / "demo_by" / "by_report.md").exists()
     assert (tmp_path / "demo_by" / "edge_out" / "dpo_anonymization_memo.md").exists()
