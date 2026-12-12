@@ -77,10 +77,78 @@ def _detect_header_row(rows: list[tuple]) -> tuple[int, dict[str, int]]:
     raise ValueError("Could not locate DRG and InEK KAG columns in the first 30 rows of the export")
 
 
-def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float = 1.0) -> pd.DataFrame:
-    """Read a DRG-level InEK cost matrix (.xlsx or .csv) into canonical norm-cost columns.
 
-    inflation_factor: scales 2024 Report-Browser Euros to target-year Euros (e.g. 2027).
+# Relational InEK Report-Browser cost CSVs (RepBrDrg_HA_26_Kosten.csv / RepBrDrg_BA_26_Kosten.csv):
+# IO_DRG;IO_BereichNr;IO_KArt1;IO_KArt2;IO_KArt3;IO_KArt4a;IO_KArt4b;IO_KArt5;IO_KArt6a;IO_KArt6b;IO_KArt6c;IO_KArt7;IO_KArt8;IO_Summe
+_RELATIONAL_KAG_MAP = {
+    "IO_KArt1": "kag_1",
+    "IO_KArt3": "kag_3",
+    "IO_KArt4a": "kag_4a",
+    "IO_KArt4b": "kag_4b",
+    "IO_KArt5": "kag_5",
+    "IO_KArt6a": "kag_6a",
+    "IO_KArt6b": "kag_6b",
+    "IO_KArt6c": "kag_6c",
+    "IO_KArt7": "kag_7",
+    "IO_KArt8": "kag_8",
+}
+OP_BEREICH_NR = 4  # RepBrDrg_26_Kostenbereich.csv: 4 -> 04. OP-Bereich
+
+
+def _read_relational_report_browser_csv(path: Path, inflation_factor: float = 1.0) -> pd.DataFrame:
+    """Aggregate InEK relational RepBrDrg_*_Kosten.csv (DRG x Kostenbereich) to one row per DRG.
+
+    In InEK's aG-DRG Report-Browser, bedside nursing (IO_KArt2 in Bereich 1 Normalstation &
+    Bereich 2 Intensivstation) is already 0,00 because Pflegebudget is funded separately.
+    We sum KAG 1, 3, 4a-6c, 7, 8 across all 13 Kostenbereiche and extract Bereich 4 (04. OP-Bereich)
+    IO_Summe as `kst_op_eur`.
+    """
+    df = pd.read_csv(path, sep=";", encoding="utf-8-sig", dtype=str)
+    df.columns = [c.strip() for c in df.columns]
+    df["drg_code"] = df["IO_DRG"].astype(str).str.strip().str.upper()
+    df = df[df["drg_code"].str.match(DRG_RE)].copy()
+    if df.empty:
+        raise ValueError(f"No valid DRG rows found in relational cost file {path.name}")
+
+    df["bereich_nr"] = pd.to_numeric(df["IO_BereichNr"].astype(str).str.strip(), errors="coerce")
+    for raw_col, canon_col in _RELATIONAL_KAG_MAP.items():
+        if raw_col in df.columns:
+            df[canon_col] = df[raw_col].map(_num) * inflation_factor
+        else:
+            df[canon_col] = 0.0
+
+    sum_col = df["IO_Summe"].map(_num) * inflation_factor if "IO_Summe" in df.columns else 0.0
+    df["kst_op_eur"] = np.where(df["bereich_nr"] == OP_BEREICH_NR, sum_col, 0.0)
+
+    agg_cols = list(_RELATIONAL_KAG_MAP.values()) + ["kst_op_eur"]
+    out = df.groupby("drg_code", as_index=False)[agg_cols].sum()
+    out["var_material_eur"] = out[[f"kag_{k}" for k in VAR_MATERIAL_KAGS]].sum(axis=1)
+    out["infra_eur"] = out["kag_7"] + out["kag_8"]
+    out["norm_ex_pflege_eur"] = out["kag_1"] + out["kag_3"] + out["var_material_eur"] + out["infra_eur"]
+    return out[NORM_COLUMNS].sort_values("drg_code", ignore_index=True)
+
+
+def find_report_browser_cost_file(folder: Path, department: str = "HA") -> Path | None:
+    """Locate the newest InEK relational RepBrDrg_<HA|BA>_<YY>_Kosten.csv under `folder`."""
+    dept = department.upper()
+    if dept not in {"HA", "BA"}:
+        raise ValueError(f"department must be 'HA' or 'BA', got {department!r}")
+    pattern = re.compile(rf"^RepBrDrg_{dept}_(\d{{2}})_Kosten\.csv$", re.IGNORECASE)
+    found: list[tuple[int, Path]] = []
+    for path in Path(folder).rglob("*.csv"):
+        m = pattern.match(path.name)
+        if m:
+            found.append((int(m.group(1)), path))
+    if not found:
+        return None
+    found.sort(key=lambda item: (item[0], item[1].as_posix()), reverse=True)
+    return found[0][1]
+
+
+def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float = 1.0) -> pd.DataFrame:
+    """Read an InEK cost matrix (relational RepBrDrg_*_Kosten.csv OR flat .xlsx/.csv) into norm columns.
+
+    inflation_factor: scales Report-Browser Euros to target-year Euros (e.g. 2024 -> 2027).
     """
     path = Path(path)
     if path.suffix.lower() in {".xlsx", ".xlsm"}:
@@ -93,7 +161,10 @@ def read_cost_matrix(path: Path, sheet: str | int = 0, inflation_factor: float =
         finally:
             wb.close()
     else:
-        raw_df = pd.read_csv(path, sep=None, engine="python", header=None, dtype=str)
+        first_line = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()[0]
+        if "IO_DRG" in first_line and "IO_BereichNr" in first_line:
+            return _read_relational_report_browser_csv(path, inflation_factor=inflation_factor)
+        raw_df = pd.read_csv(path, sep=None, engine="python", header=None, dtype=str, encoding="utf-8-sig")
         raw_rows = [tuple(r) for r in raw_df.itertuples(index=False, name=None)]
 
     header_idx, col_map = _detect_header_row(raw_rows)

@@ -42,18 +42,29 @@ def _rows(workbook, sheet: str) -> list[tuple]:
 
 
 def _info(rows: list[tuple]) -> tuple[list[str], dict]:
-    """Selection lines (label: value) above the figures, and the labelled figures."""
+    """Selection lines (filter summaries + label: value pairs) above the figures, and the figures.
+
+    Real filtered InEK DatenBrowser exports place a single-line filter summary such as
+    'Bundesland(Baden-Württemberg);' right above the two-line 'Datenlieferung' / value pair.
+    Treat parenthesised/semicolon filter lines as standalone selection entries so they never
+    shift subsequent label/value pairing.
+    """
     selection, label = [], None
     for row in rows[1:]:
         first = "" if row[0] is None else str(row[0]).strip()
         if first == "Anzahl Fälle":
             break
-        if first:
-            if label is None:
-                label = first
-            else:
-                selection.append(f"{label}: {first}")
-                label = None
+        if not first:
+            continue
+        if label is None and (("(" in first and ")" in first) or first.endswith(";")):
+            selection.append(first.rstrip("; ").strip())
+        elif label is None:
+            label = first
+        else:
+            selection.append(f"{label}: {first}")
+            label = None
+    if label is not None:
+        selection.append(label)
     figures = {}
     for row in rows:
         for i, cell in enumerate(row[:-1]):
